@@ -9,7 +9,12 @@ import {
 } from "@/pdf/load-logo-for-pdf";
 import { formatCpf, formatTaxId } from "@/shared/helpers/input-masks.helper";
 import { formatDateBr, parseDateOnlyInput } from "@/shared/helpers/date.helper";
-import { fetchAllPaginated } from "@/shared/helpers/fetch-all-paginated.helper";
+import { buildPdfFilename } from "@/pdf/build-pdf-filename";
+import {
+  createStageReporter,
+  fetchAllReportPages,
+  type PdfProgressCallbacks,
+} from "@/pdf/report-progress";
 import type {
   IAso,
   IAsoExamRef,
@@ -70,13 +75,20 @@ const SECTION_HEAD_FILL = PDF_BRAND.primary;
 const SECTION_HEAD_TEXT = PDF_BRAND.white;
 const DOCUMENT_HEAD_FILL = PDF_BRAND.secondary;
 
-function buildAsoFilename(asoDate: string, asoId: string): string {
-  const parsed = parseDateOnlyInput(asoDate);
-  const stamp = parsed
+/** Ex.: "ASO Admissional - João da Silva - Empresa X - 08-12-2026.pdf" */
+function buildAsoFilename(data: AsoPdfData): string {
+  const { aso } = data;
+  const parsed = parseDateOnlyInput(aso.date);
+  const dateStamp = parsed
     ? format(parsed, "dd-MM-yyyy")
-    : asoDate.replace(/\//g, "-");
-  const shortId = asoId.slice(-4) || asoId;
-  return `aso-${stamp}-${shortId}.pdf`;
+    : aso.date.replace(/\//g, "-");
+
+  return buildPdfFilename([
+    `ASO ${ASO_TYPE_LABELS[aso.type] ?? ""}`.trim(),
+    data.employeeName,
+    data.companyName,
+    dateStamp,
+  ]);
 }
 
 function getValidityDate(asoDate: string): string {
@@ -448,14 +460,19 @@ function drawValiditySection(
 
 export async function generateAsoPdf(
   aso: IAso,
-  employees: IEmployee[]
+  employees: IEmployee[],
+  options: PdfProgressCallbacks = {}
 ): Promise<void> {
+  const reportStage = createStageReporter(options.onStage);
   const employee =
     employees.find((item) => item.id === aso.employee.id) ?? null;
 
-  const companies = await fetchAllPaginated((page, pageSize) =>
-    companyService.list({ page, pageSize })
+  const companies = await fetchAllReportPages(
+    (page, pageSize) => companyService.list({ page, pageSize }),
+    { onProgress: options.onFetchProgress }
   );
+
+  await reportStage("preparing");
   const company = companies.find(
     (item) => item.id === aso.employee.company.id
   );
@@ -475,6 +492,7 @@ export async function generateAsoPdf(
   };
 
   const logo = await loadLogoForPdf("white");
+  await reportStage("rendering");
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const asoDateFormatted = formatDateBr(aso.date);
   const validityDate = getValidityDate(aso.date);
@@ -582,5 +600,6 @@ export async function generateAsoPdf(
     align: "center",
   });
 
-  doc.save(buildAsoFilename(aso.date, aso.id));
+  await reportStage("saving");
+  doc.save(buildAsoFilename(data));
 }

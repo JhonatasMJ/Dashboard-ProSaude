@@ -1,26 +1,22 @@
-import { BULK_LIST_PAGE_SIZE } from "@/shared/constants/app.constants";
 import type { IAccount, IAccountsListParams } from "@/shared/interfaces/https/account";
 import { accountService } from "@/shared/services/account.service";
 import type { AccountsReportListParams } from "@/pdf/accounts-report.types";
+import {
+  fetchAllReportPages,
+  type ReportFetchProgress,
+} from "@/pdf/report-progress";
 
 export async function fetchAccountsForReport(
-  params: AccountsReportListParams
+  params: AccountsReportListParams,
+  options: { onProgress?: (progress: ReportFetchProgress) => void } = {}
 ): Promise<IAccount[]> {
-  const all: IAccount[] = [];
-  let page = 1;
-  let hasMore = true;
-
-  while (hasMore) {
-    const response = await accountService.list({
-      ...params,
-      page,
-      pageSize: BULK_LIST_PAGE_SIZE,
-    } satisfies IAccountsListParams);
-
-    all.push(...response.data);
-    hasMore = page < response.meta.totalPages;
-    page += 1;
-  }
-
-  return all;
+  return fetchAllReportPages(
+    (page, pageSize) =>
+      accountService.list({
+        ...params,
+        page,
+        pageSize,
+      } satisfies IAccountsListParams),
+    options
+  );
 }

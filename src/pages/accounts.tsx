@@ -15,6 +15,7 @@ import {
 } from "@/components/data-table";
 import { DeleteModal } from "@/components/DeleteModal";
 import { ConfirmModal } from "@/components/ConfirmModal";
+import { PdfExportModal } from "@/components/PdfExportModal";
 import { FormSheet } from "@/components/FormSheet";
 import { InstallmentsSheet } from "@/components/InstallmentsSheet";
 import { Button } from "@/components/ui/Button";
@@ -42,6 +43,7 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { useAccounts } from "@/contexts/accounts.context";
 import { useButtonAnimatedIcon } from "@/hooks/use-button-animated-icon";
 import { useCrudSheetState } from "@/hooks/use-crud-sheet-state";
+import { usePdfExport, type UsePdfExportOptions } from "@/hooks/use-pdf-export";
 import { cn } from "@/lib/utils";
 import type { AccountFormData } from "@/schemas/account.schema";
 import {
@@ -53,6 +55,7 @@ import {
   FILTER_SELECT_TRIGGER_CLASS,
 } from "@/shared/constants/filter-field.constants";
 import {
+  buildAccountsFilenameParts,
   buildAccountsFilterSummary,
   fetchAccountsForReport,
   generateAccountsReportPdf,
@@ -71,6 +74,13 @@ import {
 } from "@/shared/types/payment-type.types";
 
 const ACCOUNT_FORM_ID = "account-form";
+
+const PDF_EXPORT_OPTIONS: UsePdfExportOptions = {
+  title: "Gerando relatório PDF",
+  description:
+    "Estamos reunindo as contas e montando o relatório. Isso pode levar alguns instantes.",
+  itemLabel: { singular: "conta", plural: "contas" },
+};
 const ALL_ACCOUNT_STATUS_FILTER_VALUE = "all";
 const ALL_PAYMENT_TYPE_FILTER_VALUE = "all";
 
@@ -379,7 +389,8 @@ export default function AccountsPage() {
     openEdit,
     handleFormOpenChange,
   } = useCrudSheetState<IAccount>();
-  const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const pdfExport = usePdfExport(PDF_EXPORT_OPTIONS);
+  const isExportingPdf = pdfExport.isExporting;
   const plusIconHeader = useButtonAnimatedIcon();
   const plusIconEmpty = useButtonAnimatedIcon();
   const pdfIcon = useButtonAnimatedIcon();
@@ -431,25 +442,29 @@ export default function AccountsPage() {
   };
 
   const handleExportPdf = async () => {
-    setIsExportingPdf(true);
-
     try {
-      const reportAccounts = await fetchAccountsForReport(exportListParams);
+      await pdfExport.run(async ({ onFetchProgress, onStage }) => {
+        const reportAccounts = await fetchAccountsForReport(exportListParams, {
+          onProgress: onFetchProgress,
+        });
 
-      if (reportAccounts.length === 0) {
-        toast.error("Nenhuma conta encontrada para os filtros selecionados.");
-        return;
-      }
+        if (reportAccounts.length === 0) {
+          toast.error("Nenhuma conta encontrada para os filtros selecionados.");
+          return false;
+        }
 
-      const filterSummary = buildAccountsFilterSummary(exportListParams);
-      await generateAccountsReportPdf(reportAccounts, { filterSummary });
-      toast.success("Relatório PDF gerado com sucesso.");
+        const filterSummary = buildAccountsFilterSummary(exportListParams);
+        await generateAccountsReportPdf(reportAccounts, {
+          filterSummary,
+          filenameParts: buildAccountsFilenameParts(exportListParams),
+          onStage,
+        });
+        toast.success("Relatório PDF gerado com sucesso.");
+      });
     } catch (err) {
       toast.error(
         getApiErrorMessage(err, "Não foi possível gerar o relatório PDF.")
       );
-    } finally {
-      setIsExportingPdf(false);
     }
   };
 
@@ -725,6 +740,7 @@ export default function AccountsPage() {
               }
               onMarkPaid={handleMarkInstallmentPaid}
             />
+            <PdfExportModal {...pdfExport.modalProps} />
             <DeleteModal
               open={!!deletingAccount}
               onOpenChange={(open) => {

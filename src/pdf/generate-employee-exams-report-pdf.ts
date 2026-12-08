@@ -4,6 +4,11 @@ import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { PDF_BRAND, PDF_LAYOUT } from "@/pdf/brand-theme";
 import { loadLogoForPdf } from "@/pdf/load-logo-for-pdf";
+import { createStageReporter } from "@/pdf/report-progress";
+import {
+  buildPdfFilename,
+  formatGeneratedDateForFilename,
+} from "@/pdf/build-pdf-filename";
 import type {
   EmployeeExamsReportExamValueMode,
   GenerateEmployeeExamsReportPdfInput,
@@ -77,9 +82,12 @@ const COLUMN_WIDTH_RATIOS_WITH_PROFESSIONAL = [
 
 const LOGO_DISPLAY = { width: 22, height: 18.6 };
 
-function buildReportFilename(generatedAt: Date): string {
-  const stamp = format(generatedAt, "yyyy-MM-dd-HHmm");
-  return `relatorio-vinculos-${stamp}.pdf`;
+function buildReportFilename(generatedAt: Date, parts: string[] = []): string {
+  return buildPdfFilename([
+    "Relatório de Vínculos",
+    ...parts,
+    formatGeneratedDateForFilename(generatedAt),
+  ]);
 }
 
 function getContentWidth(doc: jsPDF): number {
@@ -368,6 +376,9 @@ export async function generateEmployeeExamsReportPdf(
   links: IEmployeeExam[],
   options: GenerateEmployeeExamsReportPdfInput
 ): Promise<void> {
+  const reportStage = createStageReporter(options.onStage);
+
+  await reportStage("preparing");
   const sortedLinks = sortLinksByEmployeeName(links);
   const generatedAt = options.generatedAt ?? new Date();
   const logo = await loadLogoForPdf();
@@ -390,6 +401,7 @@ export async function generateEmployeeExamsReportPdf(
     options.filterSummary
   );
 
+  await reportStage("rendering");
   autoTable(doc, {
     startY: tableStartY,
     tableWidth,
@@ -438,6 +450,7 @@ export async function generateEmployeeExamsReportPdf(
     showHead: "everyPage",
   });
 
+  await reportStage("saving");
   const pageCount = doc.getNumberOfPages();
   for (let page = 1; page <= pageCount; page += 1) {
     doc.setPage(page);
@@ -447,5 +460,5 @@ export async function generateEmployeeExamsReportPdf(
     drawPageFooter(doc, page, pageCount);
   }
 
-  doc.save(buildReportFilename(generatedAt));
+  doc.save(buildReportFilename(generatedAt, options.filenameParts));
 }

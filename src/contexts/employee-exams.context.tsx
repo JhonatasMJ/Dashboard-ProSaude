@@ -96,7 +96,11 @@ async function loadFilterOptionsData(companyIdFilter: string) {
       })
     ),
     fetchAllPaginated((page, pageSize) =>
-      examService.list({ page, pageSize })
+      examService.list({
+        page,
+        pageSize,
+        ...(companyIdFilter ? { companyId: companyIdFilter } : {}),
+      })
     ),
   ]);
 }
@@ -143,6 +147,7 @@ export function EmployeeExamsProvider({ children }: { children: ReactNode }) {
   const handleCompanyFilterChange = useCallback((value: string) => {
     setCompanyIdFilter(value);
     setEmployeeIdFilter("");
+    setExamIdFilter("");
     setPage(1);
     setIsLoadingFilters(true);
     setIsLoading(true);
@@ -248,6 +253,13 @@ export function EmployeeExamsProvider({ children }: { children: ReactNode }) {
     return employeeIdFilter;
   }, [employeeIdFilter, companyIdFilter, employees]);
 
+  const activeExamIdFilter = useMemo(() => {
+    if (!examIdFilter || !companyIdFilter) return examIdFilter;
+    const exam = exams.find((item) => item.id === examIdFilter);
+    if (!exam || exam.company.id !== companyIdFilter) return "";
+    return examIdFilter;
+  }, [examIdFilter, companyIdFilter, exams]);
+
   const exportListParams = useMemo<EmployeeExamsReportListParams>(
     () => ({
       ...(debouncedProfessionalName
@@ -257,7 +269,7 @@ export function EmployeeExamsProvider({ children }: { children: ReactNode }) {
       ...(activeEmployeeIdFilter
         ? { employeeId: activeEmployeeIdFilter }
         : {}),
-      ...(examIdFilter ? { examId: examIdFilter } : {}),
+      ...(activeExamIdFilter ? { examId: activeExamIdFilter } : {}),
       ...(paymentStatusFilter ? { paymentStatus: paymentStatusFilter } : {}),
       ...(paymentTypeFilter ? { paymentType: paymentTypeFilter } : {}),
       ...(examDateFromFilter ? { examDateFrom: examDateFromFilter } : {}),
@@ -267,7 +279,7 @@ export function EmployeeExamsProvider({ children }: { children: ReactNode }) {
       debouncedProfessionalName,
       companyIdFilter,
       activeEmployeeIdFilter,
-      examIdFilter,
+      activeExamIdFilter,
       paymentStatusFilter,
       paymentTypeFilter,
       examDateFromFilter,

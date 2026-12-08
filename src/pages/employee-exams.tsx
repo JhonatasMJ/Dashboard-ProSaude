@@ -16,6 +16,7 @@ import {
 } from "@/components/data-table";
 import { DeleteModal } from "@/components/DeleteModal";
 import { ConfirmModal } from "@/components/ConfirmModal";
+import { PdfExportModal } from "@/components/PdfExportModal";
 import { FormSheet } from "@/components/FormSheet";
 import { InstallmentsSheet } from "@/components/InstallmentsSheet";
 import { DatePickerLabel } from "@/components/DatePickerLabel";
@@ -47,11 +48,13 @@ import { useCrudSheetState } from "@/hooks/use-crud-sheet-state";
 import { useEmployeeExams } from "@/contexts/employee-exams.context";
 import { cn } from "@/lib/utils";
 import {
+  buildEmployeeExamsFilenameParts,
   buildEmployeeExamsFilterSummary,
   fetchEmployeeExamsForReport,
   generateEmployeeExamsReportPdf,
   resolveEmployeeExamsReportExamValueMode,
 } from "@/pdf";
+import { usePdfExport, type UsePdfExportOptions } from "@/hooks/use-pdf-export";
 import type { EmployeeExamFormData } from "@/schemas/employee-exam.schema";
 import {
   FILTER_FIELD_LABEL_CLASS,
@@ -78,6 +81,13 @@ const COMPANY_MAX_LENGTH = 22;
 const ALL_PAYMENT_STATUS_FILTER_VALUE = "all";
 const ALL_PAYMENT_TYPE_FILTER_VALUE = "all";
 const ALL_EXAMS_FILTER_VALUE = "all";
+
+const PDF_EXPORT_OPTIONS: UsePdfExportOptions = {
+  title: "Gerando relatório PDF",
+  description:
+    "Estamos reunindo os vínculos e montando o relatório. Isso pode levar alguns instantes.",
+  itemLabel: { singular: "vínculo", plural: "vínculos" },
+};
 
 function PaymentStatusBadge({ status }: { status: PaymentStatus }) {
   const isPaid = status === "PAID";
@@ -216,12 +226,14 @@ function ExamCatalogFilterSelect({
   value,
   onChange,
   exams,
+  showCompany = false,
   disabled = false,
   className,
 }: {
   value: string;
   onChange: (examId: string) => void;
-  exams: { id: string; name: string }[];
+  exams: { id: string; name: string; company?: { name: string } }[];
+  showCompany?: boolean;
   disabled?: boolean;
   className?: string;
 }) {
@@ -230,10 +242,13 @@ function ExamCatalogFilterSelect({
       { value: ALL_EXAMS_FILTER_VALUE, label: "Todos os exames" },
       ...exams.map((exam) => ({
         value: exam.id,
-        label: exam.name,
+        label:
+          showCompany && exam.company?.name
+            ? `${exam.name} · ${exam.company.name}`
+            : exam.name,
       })),
     ],
-    [exams]
+    [exams, showCompany]
   );
 
   const selectValue = value || ALL_EXAMS_FILTER_VALUE;
@@ -492,7 +507,8 @@ export default function EmployeeExamsPage() {
     openEdit,
     handleFormOpenChange,
   } = useCrudSheetState<IEmployeeExam>();
-  const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const pdfExport = usePdfExport(PDF_EXPORT_OPTIONS);
+  const isExportingPdf = pdfExport.isExporting;
   const plusIconHeader = useButtonAnimatedIcon();
   const plusIconEmpty = useButtonAnimatedIcon();
   const pdfIcon = useButtonAnimatedIcon();
@@ -556,34 +572,39 @@ export default function EmployeeExamsPage() {
   };
 
   const handleExportPdf = async () => {
-    setIsExportingPdf(true);
-
     try {
-      const reportLinks = await fetchEmployeeExamsForReport(exportListParams);
+      await pdfExport.run(async ({ onFetchProgress, onStage }) => {
+        const reportLinks = await fetchEmployeeExamsForReport(exportListParams, {
+          onProgress: onFetchProgress,
+        });
 
-      if (reportLinks.length === 0) {
-        toast.error("Nenhum vínculo encontrado para os filtros selecionados.");
-        return;
-      }
+        if (reportLinks.length === 0) {
+          toast.error("Nenhum vínculo encontrado para os filtros selecionados.");
+          return false;
+        }
 
-      const filterSummary = buildEmployeeExamsFilterSummary(exportListParams, {
-        companies,
-        employees,
-        exams,
+        const filterLookups = { companies, employees, exams };
+        const filterSummary = buildEmployeeExamsFilterSummary(
+          exportListParams,
+          filterLookups
+        );
+
+        await generateEmployeeExamsReportPdf(reportLinks, {
+          filterSummary,
+          examValueMode: resolveEmployeeExamsReportExamValueMode(exportListParams),
+          includeProfessionalColumn: Boolean(exportListParams.professionalName?.trim()),
+          filenameParts: buildEmployeeExamsFilenameParts(
+            exportListParams,
+            filterLookups
+          ),
+          onStage,
+        });
+        toast.success("Relatório PDF gerado com sucesso.");
       });
-
-      await generateEmployeeExamsReportPdf(reportLinks, {
-        filterSummary,
-        examValueMode: resolveEmployeeExamsReportExamValueMode(exportListParams),
-        includeProfessionalColumn: Boolean(exportListParams.professionalName?.trim()),
-      });
-      toast.success("Relatório PDF gerado com sucesso.");
     } catch (err) {
       toast.error(
         getApiErrorMessage(err, "Não foi possível gerar o relatório PDF.")
       );
-    } finally {
-      setIsExportingPdf(false);
     }
   };
 
@@ -768,6 +789,7 @@ export default function EmployeeExamsPage() {
               value={examIdFilter}
               onChange={setExamIdFilter}
               exams={exams}
+              showCompany={!companyIdFilter}
               disabled={isLoadingFilters}
             />
             <DatePickerLabel
@@ -895,6 +917,7 @@ export default function EmployeeExamsPage() {
               }
               onMarkPaid={handleMarkInstallmentPaid}
             />
+            <PdfExportModal {...pdfExport.modalProps} />
             <DeleteModal
               open={!!deletingLink}
               onOpenChange={(open) => {

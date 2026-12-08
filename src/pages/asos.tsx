@@ -15,6 +15,7 @@ import {
   getDataTableRowClassName,
 } from "@/components/data-table";
 import { DeleteModal } from "@/components/DeleteModal";
+import { PdfExportModal } from "@/components/PdfExportModal";
 import { FormSheet } from "@/components/FormSheet";
 import { Button } from "@/components/ui/Button";
 import { Label } from "@/components/ui/Label";
@@ -39,6 +40,7 @@ import { useAsos } from "@/contexts/asos.context";
 import { useButtonAnimatedIcon } from "@/hooks/use-button-animated-icon";
 import { useCrudSheetState } from "@/hooks/use-crud-sheet-state";
 import { cn } from "@/lib/utils";
+import { usePdfExport, type UsePdfExportOptions } from "@/hooks/use-pdf-export";
 import { generateAsoPdf } from "@/pdf/generate-aso-pdf";
 import type { AsoFormData } from "@/schemas/aso.schema";
 import {
@@ -58,6 +60,14 @@ import {
 } from "@/shared/interfaces/https/aso";
 
 const ASO_FORM_ID = "aso-form";
+
+const PDF_EXPORT_OPTIONS: UsePdfExportOptions = {
+  title: "Gerando PDF do ASO",
+  description:
+    "Estamos reunindo os dados do funcionário e da empresa para montar o ASO.",
+  fetchStepLabel: "Buscando dados da empresa",
+  completeDescription: "O download do ASO foi iniciado.",
+};
 const COMPANY_MAX_LENGTH = 22;
 const ALL_ASO_TYPE_FILTER_VALUE = "all";
 
@@ -252,6 +262,7 @@ export default function AsosPage() {
     handleFormOpenChange,
   } = useCrudSheetState<IAso>();
   const [downloadingAsoId, setDownloadingAsoId] = useState<string | null>(null);
+  const pdfExport = usePdfExport(PDF_EXPORT_OPTIONS);
   const plusIconHeader = useButtonAnimatedIcon();
   const plusIconEmpty = useButtonAnimatedIcon();
 
@@ -290,7 +301,9 @@ export default function AsosPage() {
     setDownloadingAsoId(aso.id);
 
     try {
-      await generateAsoPdf(aso, employees);
+      await pdfExport.run((callbacks) =>
+        generateAsoPdf(aso, employees, callbacks)
+      );
       toast.success("ASO baixado com sucesso.");
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Não foi possível gerar o PDF do ASO."));
@@ -417,6 +430,7 @@ export default function AsosPage() {
               onOpenChange={handleFormOpenChange}
               aso={editingAso}
             />
+            <PdfExportModal {...pdfExport.modalProps} />
             <DeleteModal
               open={!!deletingAso}
               onOpenChange={(open) => {

@@ -4,6 +4,11 @@ import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { PDF_BRAND, PDF_LAYOUT } from "@/pdf/brand-theme";
 import { loadLogoForPdf } from "@/pdf/load-logo-for-pdf";
+import { createStageReporter } from "@/pdf/report-progress";
+import {
+  buildPdfFilename,
+  formatGeneratedDateForFilename,
+} from "@/pdf/build-pdf-filename";
 import type { GenerateAccountsReportPdfInput } from "@/pdf/accounts-report.types";
 import { formatDateBr } from "@/shared/helpers/date.helper";
 import { formatCurrency } from "@/shared/helpers/format-currency.helper";
@@ -28,9 +33,12 @@ const COLUMN_WIDTH_RATIOS = [0.32, 0.14, 0.14, 0.2, 0.2] as const;
 
 const LOGO_DISPLAY = { width: 22, height: 18.6 };
 
-function buildReportFilename(generatedAt: Date): string {
-  const stamp = format(generatedAt, "yyyy-MM-dd-HHmm");
-  return `relatorio-contas-${stamp}.pdf`;
+function buildReportFilename(generatedAt: Date, parts: string[] = []): string {
+  return buildPdfFilename([
+    "Relatório de Contas",
+    ...parts,
+    formatGeneratedDateForFilename(generatedAt),
+  ]);
 }
 
 function getContentWidth(doc: jsPDF): number {
@@ -283,6 +291,8 @@ export async function generateAccountsReportPdf(
   accounts: IAccount[],
   options: GenerateAccountsReportPdfInput
 ): Promise<void> {
+  const reportStage = createStageReporter(options.onStage);
+  await reportStage("preparing");
   const generatedAt = options.generatedAt ?? new Date();
   const logo = await loadLogoForPdf();
   const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
@@ -298,6 +308,7 @@ export async function generateAccountsReportPdf(
     options.filterSummary
   );
 
+  await reportStage("rendering");
   autoTable(doc, {
     startY: tableStartY,
     tableWidth,
@@ -341,6 +352,7 @@ export async function generateAccountsReportPdf(
     showHead: "everyPage",
   });
 
+  await reportStage("saving");
   const pageCount = doc.getNumberOfPages();
   for (let page = 1; page <= pageCount; page += 1) {
     doc.setPage(page);
@@ -350,5 +362,5 @@ export async function generateAccountsReportPdf(
     drawPageFooter(doc, page, pageCount);
   }
 
-  doc.save(buildReportFilename(generatedAt));
+  doc.save(buildReportFilename(generatedAt, options.filenameParts));
 }

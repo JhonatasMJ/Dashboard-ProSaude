@@ -1,3 +1,4 @@
+import type { PdfReportStage } from "@/pdf/report-progress";
 import type { IEmployeeExamsListParams } from "@/shared/interfaces/https/employee-exam";
 
 export type EmployeeExamsReportListParams = Omit<
@@ -13,6 +14,9 @@ export interface EmployeeExamsReportFilterLookups {
 
 export interface GenerateEmployeeExamsReportPdfInput {
   filterSummary: string[];
+  onStage?: (stage: PdfReportStage) => void;
+  /** Partes extras do nome do arquivo (filtros), ver `buildEmployeeExamsFilenameParts`. */
+  filenameParts?: string[];
   examValueMode: EmployeeExamsReportExamValueMode;
   includeProfessionalColumn?: boolean;
   generatedAt?: Date;
