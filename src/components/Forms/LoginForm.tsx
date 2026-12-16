@@ -49,7 +49,7 @@ export function LoginForm() {
   return (
     <form
       onSubmit={handleSubmit(onSubmit)}
-      className="flex w-full flex-col gap-5"
+      className="flex w-full flex-col gap-6"
       noValidate
     >
       <InputLabel
@@ -59,6 +59,7 @@ export function LoginForm() {
         type="email"
         autoComplete="email"
         placeholder="seu@email.com"
+        className="h-12 bg-background px-4 text-base shadow-xs"
       />
 
       <InputLabel
@@ -68,6 +69,7 @@ export function LoginForm() {
         type="password"
         autoComplete="current-password"
         placeholder="••••••••"
+        className="h-12 bg-background px-4 text-base shadow-xs"
       />
 
       <Controller
@@ -84,7 +86,7 @@ export function LoginForm() {
             />
             <Label
               htmlFor="remember-me"
-              className="cursor-pointer text-sm font-normal text-muted-foreground"
+              className="cursor-pointer text-sm font-normal text-foreground/80"
             >
               Lembrar minha conta
             </Label>
@@ -92,7 +94,12 @@ export function LoginForm() {
         )}
       />
 
-      <Button type="submit" size="lg" className="mt-1 w-full py-6" disabled={isSubmitting}>
+      <Button
+        type="submit"
+        size="lg"
+        className="mt-2 h-12 w-full rounded-md text-base"
+        disabled={isSubmitting}
+      >
         {isSubmitting ? "Entrando..." : "Entrar"}
       </Button>
     </form>

@@ -12,7 +12,6 @@
   "dependencies": {
     "@base-ui/react": "^1.5.0",
     "@fontsource-variable/geist": "^5.2.9",
-    "@fontsource-variable/parkinsans": "^5.2.7",
     "@hookform/resolvers": "^5.2.2",
     "@tailwindcss/vite": "^4.3.0",
     "axios": "^1.16.1",
