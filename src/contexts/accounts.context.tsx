@@ -46,6 +46,9 @@ export interface AccountsContextValue {
   setPaidAtFromFilter: (value: string) => void;
   setPaidAtToFilter: (value: string) => void;
   setPage: (page: number) => void;
+  /** Linhas por página, calculadas pela tabela conforme a altura da tela. */
+  pageSize: number;
+  setPageSize: (pageSize: number) => void;
   refetch: () => Promise<void>;
   createAccount: (data: AccountFormData) => Promise<void>;
   updateAccount: (id: string, data: AccountFormData) => Promise<void>;
@@ -69,6 +72,7 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSizeState] = useState(TABLE_PAGE_SIZE);
   const [nameFilter, setNameFilter] = useState("");
   const [debouncedName, setDebouncedName] = useState("");
   const [statusFilter, setStatusFilter] = useState<AccountStatus | "">("");
@@ -130,6 +134,16 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
     setIsLoading(true);
   }, []);
 
+  const handlePageSizeChange = useCallback(
+    (nextPageSize: number) => {
+      if (nextPageSize === pageSize) return;
+      setPageSizeState(nextPageSize);
+      setPage(1);
+      setIsLoading(true);
+    },
+    [pageSize]
+  );
+
   const handlePageChange = useCallback((nextPage: number) => {
     setIsLoading(true);
     setPage(nextPage);
@@ -159,10 +173,10 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
   const listParams = useMemo(
     () => ({
       page,
-      pageSize: TABLE_PAGE_SIZE,
+      pageSize,
       ...exportListParams,
     }),
-    [page, exportListParams]
+    [page, pageSize, exportListParams]
   );
 
   const fetchAccounts = useCallback(
@@ -390,6 +404,8 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
       setPaidAtFromFilter: handlePaidAtFromChange,
       setPaidAtToFilter: handlePaidAtToChange,
       setPage: handlePageChange,
+      pageSize,
+      setPageSize: handlePageSizeChange,
       refetch: () => fetchAccounts(true),
       createAccount,
       updateAccount,
@@ -419,6 +435,8 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
       handlePaidAtFromChange,
       handlePaidAtToChange,
       handlePageChange,
+      pageSize,
+      handlePageSizeChange,
       fetchAccounts,
       createAccount,
       updateAccount,

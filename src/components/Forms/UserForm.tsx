@@ -115,7 +115,7 @@ export function UserForm({
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button
             type="button"
-            variant="outline"
+            variant="destructive"
             className="rounded-md"
             onClick={onCancel}
             disabled={isSubmitting}

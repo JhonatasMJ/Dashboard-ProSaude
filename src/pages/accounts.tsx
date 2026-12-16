@@ -1,4 +1,5 @@
-import { Search } from "lucide-react";
+import { CheckCheck, Search } from "lucide-react";
+import { ActionButton } from "@/components/ui/action-button";
 import { PageLayout } from "@/components/PageLayout";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -56,7 +57,6 @@ import {
 } from "@/shared/constants/filter-field.constants";
 import {
   buildAccountsFilenameParts,
-  buildAccountsFilterSummary,
   fetchAccountsForReport,
   generateAccountsReportPdf,
 } from "@/pdf";
@@ -377,6 +377,7 @@ export default function AccountsPage() {
     setPaidAtToFilter,
     exportListParams,
     setPage,
+    setPageSize,
     bulkPayAccounts,
     updateAccountInstallment,
   } = useAccounts();
@@ -453,9 +454,7 @@ export default function AccountsPage() {
           return false;
         }
 
-        const filterSummary = buildAccountsFilterSummary(exportListParams);
         await generateAccountsReportPdf(reportAccounts, {
-          filterSummary,
           filenameParts: buildAccountsFilenameParts(exportListParams),
           onStage,
         });
@@ -532,66 +531,55 @@ export default function AccountsPage() {
   return (
     <PageLayout
       title="Contas"
-      description="Liste, cadastre, edite e exclua contas com filtros por nome, status e datas."
+      description={
+        <>
+          Liste, cadastre, edite e exclua contas com filtros por nome, status e datas.
+          {!isLoading && !error && meta ? (
+            <span className="font-medium text-foreground/70">
+              {" "}
+              · {totalCount} {totalCount === 1 ? "conta" : "contas"}
+            </span>
+          ) : null}
+        </>
+      }
+      actions={
+        <>
+          <ActionButton
+            icon={<ButtonAnimatedIcon icon={FileTextIcon} iconRef={pdfIcon.iconRef} size={16} />}
+            onClick={handleExportPdf}
+            disabled={isLoading || isExportingPdf}
+            {...pdfIcon.rowHandlers}
+          >
+            Exportar PDF
+          </ActionButton>
+          <ActionButton
+            tone="primary"
+            icon={<ButtonAnimatedIcon icon={PlusIcon} iconRef={plusIconHeader.iconRef} size={16} />}
+            onClick={openCreate}
+            {...plusIconHeader.rowHandlers}
+          >
+            Nova conta
+          </ActionButton>
+        </>
+      }
     >
       <DataTable
-        title="Contas"
-        description={
-          <>
-            Gerencie contas a pagar e receber com filtros por status e datas.
-            {!isLoading && !error && meta ? (
-              <>
-                {" "}
-                <span className="font-medium text-foreground/70">
-                  · {totalCount} {totalCount === 1 ? "conta" : "contas"}
-                </span>
-              </>
-            ) : null}
-          </>
-        }
-        headerActions={
-          <>
-          {selectedAccountIds.length > 0 ? (
+        onPageSizeChange={setPageSize}
+        selection={{
+          count: selectedAccountIds.length,
+          label: (count) => `${count} ${count === 1 ? "conta selecionada" : "contas selecionadas"}`,
+          onClear: () => setSelectedAccountIds([]),
+          actions: (
             <Button
-              variant="outline"
-              size="lg"
-              className="rounded-md py-4.5"
+              className="h-8 rounded-md px-3"
               onClick={() => setIsBulkPayModalOpen(true)}
-              disabled={
-                isLoading ||
-                isSubmitting ||
-                !selectedAccountIds.length
-              }
+              disabled={isLoading || isSubmitting}
             >
+              <CheckCheck className="size-4" aria-hidden />
               Marcar como pagas
             </Button>
-          ) : null}
-            <Button
-              className="rounded-md bg-secondary py-4.5 text-secondary-foreground hover:bg-secondary/90"
-              size="lg"
-              onClick={handleExportPdf}
-              disabled={isLoading || isExportingPdf}
-              {...pdfIcon.rowHandlers}
-            >
-              <ButtonAnimatedIcon
-                icon={FileTextIcon}
-                iconRef={pdfIcon.iconRef}
-                size={16}
-                className="text-secondary-foreground"
-              />
-              {isExportingPdf ? "Gerando PDF..." : "Gerar PDF"}
-            </Button>
-            <Button
-              className="rounded-md py-4.5"
-              size="lg"
-              onClick={openCreate}
-              {...plusIconHeader.rowHandlers}
-            >
-              <ButtonAnimatedIcon icon={PlusIcon} iconRef={plusIconHeader.iconRef} size={16} />
-              Nova conta
-            </Button>
-          </>
-        }
+          ),
+        }}
         filters={
           <div className={FILTER_GRID_CLASS}>
             <div className={cn(FILTER_GRID_ITEM_CLASS, FILTER_FIELD_WRAPPER_CLASS)}>

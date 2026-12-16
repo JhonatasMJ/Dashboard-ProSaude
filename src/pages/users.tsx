@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ActionButton } from "@/components/ui/action-button";
 import { PageLayout } from "@/components/PageLayout";
 import { toast } from "sonner";
 import { ButtonAnimatedIcon } from "@/components/ButtonAnimatedIcon";
@@ -159,6 +160,7 @@ export default function UsersPage() {
     nameFilter,
     setNameFilter,
     setPage,
+    setPageSize,
   } = useUsers();
   const [formOpen, setFormOpen] = useState(false);
   const [deletingUser, setDeletingUser] = useState<IUser | null>(null);
@@ -186,38 +188,30 @@ export default function UsersPage() {
   return (
     <PageLayout
       title="Usuários"
-      description="Cadastre pessoas autorizadas a acessar o dashboard com e-mail e senha."
+      description={
+        <>
+          Cadastre pessoas autorizadas a acessar o dashboard com e-mail e senha.
+          {!isLoading && !error && meta ? (
+            <span className="font-medium text-foreground/70">
+              {" "}
+              · {totalCount} {totalCount === 1 ? "usuário" : "usuários"}
+            </span>
+          ) : null}
+        </>
+      }
+      actions={
+        <ActionButton
+          tone="primary"
+          icon={<ButtonAnimatedIcon icon={PlusIcon} iconRef={plusIconHeader.iconRef} size={16} />}
+          onClick={() => setFormOpen(true)}
+          {...plusIconHeader.rowHandlers}
+        >
+          Novo usuário
+        </ActionButton>
+      }
     >
       <DataTable
-        title="Usuários"
-        description={
-          <>
-            Gerencie quem pode acessar o dashboard.
-            {!isLoading && !error && meta ? (
-              <>
-                {" "}
-                <span className="font-medium text-foreground/70">
-                  · {totalCount} {totalCount === 1 ? "usuário" : "usuários"}
-                </span>
-              </>
-            ) : null}
-          </>
-        }
-        headerActions={
-          <Button
-            className="shrink-0 rounded-md py-4.5"
-            size="lg"
-            onClick={() => setFormOpen(true)}
-            {...plusIconHeader.rowHandlers}
-          >
-            <ButtonAnimatedIcon
-              icon={PlusIcon}
-              iconRef={plusIconHeader.iconRef}
-              size={16}
-            />
-            Novo usuário
-          </Button>
-        }
+        onPageSizeChange={setPageSize}
         filters={
           <DataTableSearchFilter
             value={nameFilter}

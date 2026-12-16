@@ -1,4 +1,5 @@
-import { Search } from "lucide-react";
+import { CheckCheck, Search } from "lucide-react";
+import { ActionButton } from "@/components/ui/action-button";
 import { PageLayout } from "@/components/PageLayout";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -17,6 +18,7 @@ import {
 import { DeleteModal } from "@/components/DeleteModal";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { PdfExportModal } from "@/components/PdfExportModal";
+import { EmployeeExamsPdfOptionsModal } from "@/components/EmployeeExamsPdfOptionsModal";
 import { FormSheet } from "@/components/FormSheet";
 import { InstallmentsSheet } from "@/components/InstallmentsSheet";
 import { DatePickerLabel } from "@/components/DatePickerLabel";
@@ -49,10 +51,9 @@ import { useEmployeeExams } from "@/contexts/employee-exams.context";
 import { cn } from "@/lib/utils";
 import {
   buildEmployeeExamsFilenameParts,
-  buildEmployeeExamsFilterSummary,
   fetchEmployeeExamsForReport,
   generateEmployeeExamsReportPdf,
-  resolveEmployeeExamsReportExamValueMode,
+  type EmployeeExamsReportFinancialView,
 } from "@/pdf";
 import { usePdfExport, type UsePdfExportOptions } from "@/hooks/use-pdf-export";
 import type { EmployeeExamFormData } from "@/schemas/employee-exam.schema";
@@ -494,6 +495,7 @@ export default function EmployeeExamsPage() {
     setExamDateToFilter,
     exportListParams,
     setPage,
+    setPageSize,
     bulkPayLinks,
     updateLinkInstallment,
   } = useEmployeeExams();
@@ -529,6 +531,7 @@ export default function EmployeeExamsPage() {
   const [bulkPaidAt, setBulkPaidAt] = useState("");
   const [isBulkPaying, setIsBulkPaying] = useState(false);
   const [isBulkPayModalOpen, setIsBulkPayModalOpen] = useState(false);
+  const [isPdfOptionsOpen, setIsPdfOptionsOpen] = useState(false);
   const [viewingInstallmentsLink, setViewingInstallmentsLink] =
     useState<IEmployeeExam | null>(null);
   const liveViewingInstallmentsLink = viewingInstallmentsLink
@@ -571,7 +574,10 @@ export default function EmployeeExamsPage() {
     openEdit(link);
   };
 
-  const handleExportPdf = async () => {
+  const handleExportPdf = async (
+    financialView: EmployeeExamsReportFinancialView
+  ) => {
+    setIsPdfOptionsOpen(false);
     try {
       await pdfExport.run(async ({ onFetchProgress, onStage }) => {
         const reportLinks = await fetchEmployeeExamsForReport(exportListParams, {
@@ -584,14 +590,8 @@ export default function EmployeeExamsPage() {
         }
 
         const filterLookups = { companies, employees, exams };
-        const filterSummary = buildEmployeeExamsFilterSummary(
-          exportListParams,
-          filterLookups
-        );
-
         await generateEmployeeExamsReportPdf(reportLinks, {
-          filterSummary,
-          examValueMode: resolveEmployeeExamsReportExamValueMode(exportListParams),
+          financialView,
           includeProfessionalColumn: Boolean(exportListParams.professionalName?.trim()),
           filenameParts: buildEmployeeExamsFilenameParts(
             exportListParams,
@@ -672,67 +672,56 @@ export default function EmployeeExamsPage() {
   return (
     <PageLayout
       title="Vínculos"
-      description="Registre e consulte os exames realizados por cada funcionário."
+      description={
+        <>
+          Registre e consulte os exames realizados por cada funcionário.
+          {!isLoading && !error && meta ? (
+            <span className="font-medium text-foreground/70">
+              {" "}
+              · {totalCount} {totalCount === 1 ? "vínculo" : "vínculos"}
+            </span>
+          ) : null}
+        </>
+      }
+      actions={
+        <>
+          <ActionButton
+            icon={<ButtonAnimatedIcon icon={FileTextIcon} iconRef={pdfIcon.iconRef} size={16} />}
+            onClick={() => setIsPdfOptionsOpen(true)}
+            disabled={isLoading || isLoadingFilters || isExportingPdf}
+            {...pdfIcon.rowHandlers}
+          >
+            Exportar PDF
+          </ActionButton>
+          <ActionButton
+            tone="primary"
+            icon={<ButtonAnimatedIcon icon={PlusIcon} iconRef={plusIconHeader.iconRef} size={16} />}
+            onClick={handleOpenCreate}
+            disabled={!canCreate || isLoadingFilters}
+            {...plusIconHeader.rowHandlers}
+          >
+            Novo vínculo
+          </ActionButton>
+        </>
+      }
     >
       <DataTable
-        title="Vínculos"
-        description={
-          <>
-            Funcionários vinculados a exames do catálogo.
-            {!isLoading && !error && meta ? (
-              <>
-                {" "}
-                <span className="font-medium text-foreground/70">
-                  · {totalCount} {totalCount === 1 ? "vínculo" : "vínculos"}
-                </span>
-              </>
-            ) : null}
-          </>
-        }
-        headerActions={
-          <>
-          {selectedLinkIds.length > 0 ? (
+        onPageSizeChange={setPageSize}
+        selection={{
+          count: selectedLinkIds.length,
+          label: (count) => `${count} ${count === 1 ? "vínculo selecionado" : "vínculos selecionados"}`,
+          onClear: () => setSelectedLinkIds([]),
+          actions: (
             <Button
-              variant="outline"
-              size="lg"
-              className="rounded-md py-4.5"
+              className="h-8 rounded-md px-3"
               onClick={() => setIsBulkPayModalOpen(true)}
               disabled={isLoading || isSubmitting || isLoadingFilters}
             >
+              <CheckCheck className="size-4" aria-hidden />
               Marcar como pagos
             </Button>
-          ) : null}
-            <Button
-              className="rounded-md bg-secondary py-4.5 text-secondary-foreground hover:bg-secondary/90"
-              size="lg"
-              onClick={handleExportPdf}
-              disabled={isLoading || isLoadingFilters || isExportingPdf}
-              {...pdfIcon.rowHandlers}
-            >
-              <ButtonAnimatedIcon
-                icon={FileTextIcon}
-                iconRef={pdfIcon.iconRef}
-                size={16}
-                className="text-secondary-foreground"
-              />
-              {isExportingPdf ? "Gerando PDF..." : "Gerar PDF"}
-            </Button>
-            <Button
-              className="rounded-md py-4.5"
-              size="lg"
-              onClick={handleOpenCreate}
-              disabled={!canCreate || isLoadingFilters}
-              {...plusIconHeader.rowHandlers}
-            >
-              <ButtonAnimatedIcon
-                icon={PlusIcon}
-                iconRef={plusIconHeader.iconRef}
-                size={16}
-              />
-              Novo vínculo
-            </Button>
-          </>
-        }
+          ),
+        }}
         filters={
           <div className={FILTER_GRID_CLASS}>
             <div
@@ -916,6 +905,11 @@ export default function EmployeeExamsPage() {
                   : "bg-amber-100 text-amber-800"
               }
               onMarkPaid={handleMarkInstallmentPaid}
+            />
+            <EmployeeExamsPdfOptionsModal
+              open={isPdfOptionsOpen}
+              onOpenChange={setIsPdfOptionsOpen}
+              onConfirm={(financialView) => void handleExportPdf(financialView)}
             />
             <PdfExportModal {...pdfExport.modalProps} />
             <DeleteModal

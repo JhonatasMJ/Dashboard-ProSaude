@@ -42,6 +42,9 @@ export interface ExamsContextValue {
   setNameFilter: (value: string) => void;
   setCompanyIdFilter: (value: string) => void;
   setPage: (page: number) => void;
+  /** Linhas por página, calculadas pela tabela conforme a altura da tela. */
+  pageSize: number;
+  setPageSize: (pageSize: number) => void;
   refetch: () => Promise<void>;
   createExam: (data: ExamFormData) => Promise<void>;
   updateExam: (id: string, data: ExamFormData) => Promise<void>;
@@ -61,6 +64,7 @@ export function ExamsProvider({ children }: { children: ReactNode }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSizeState] = useState(TABLE_PAGE_SIZE);
   const [nameFilter, setNameFilter] = useState("");
   const [debouncedName, setDebouncedName] = useState("");
   const [companyIdFilter, setCompanyIdFilter] = useState("");
@@ -80,6 +84,16 @@ export function ExamsProvider({ children }: { children: ReactNode }) {
     setPage(1);
     setIsLoading(true);
   }, []);
+
+  const handlePageSizeChange = useCallback(
+    (nextPageSize: number) => {
+      if (nextPageSize === pageSize) return;
+      setPageSizeState(nextPageSize);
+      setPage(1);
+      setIsLoading(true);
+    },
+    [pageSize]
+  );
 
   const handlePageChange = useCallback((nextPage: number) => {
     setIsLoading(true);
@@ -122,7 +136,7 @@ export function ExamsProvider({ children }: { children: ReactNode }) {
       try {
         const response = await examService.list({
           page,
-          pageSize: TABLE_PAGE_SIZE,
+          pageSize,
           ...(debouncedName ? { name: debouncedName } : {}),
           ...(companyIdFilter ? { companyId: companyIdFilter } : {}),
         });
@@ -146,7 +160,7 @@ export function ExamsProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [page, debouncedName, companyIdFilter, startRequest, isStaleRequest]
+    [page, pageSize, debouncedName, companyIdFilter, startRequest, isStaleRequest]
   );
 
   useEffect(() => {
@@ -156,7 +170,7 @@ export function ExamsProvider({ children }: { children: ReactNode }) {
     examService
       .list({
         page,
-        pageSize: TABLE_PAGE_SIZE,
+        pageSize,
         ...(debouncedName ? { name: debouncedName } : {}),
         ...(companyIdFilter ? { companyId: companyIdFilter } : {}),
       })
@@ -183,7 +197,7 @@ export function ExamsProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [page, debouncedName, companyIdFilter, startRequest, isStaleRequest]);
+  }, [page, pageSize, debouncedName, companyIdFilter, startRequest, isStaleRequest]);
 
   const createExam = useCallback(
     async (formData: ExamFormData) => {
@@ -292,6 +306,8 @@ export function ExamsProvider({ children }: { children: ReactNode }) {
       setNameFilter,
       setCompanyIdFilter: handleCompanyFilterChange,
       setPage: handlePageChange,
+      pageSize,
+      setPageSize: handlePageSizeChange,
       refetch: () => fetchExams(true),
       createExam,
       updateExam,
@@ -310,6 +326,8 @@ export function ExamsProvider({ children }: { children: ReactNode }) {
       page,
       handleCompanyFilterChange,
       handlePageChange,
+      pageSize,
+      handlePageSizeChange,
       fetchExams,
       createExam,
       updateExam,

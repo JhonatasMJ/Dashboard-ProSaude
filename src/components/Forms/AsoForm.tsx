@@ -1,5 +1,5 @@
 import { yupResolver } from "@hookform/resolvers/yup";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { useForm, useWatch, type Resolver } from "react-hook-form";
 import { MaskedInputLabel } from "@/components/MaskedInputLabel";
 import { MultiSelectLabel } from "@/components/MultiSelectLabel";
@@ -10,7 +10,6 @@ import {
   asoToFormValues,
   type AsoFormData,
 } from "@/schemas/aso.schema";
-import { fetchAllPaginated } from "@/shared/helpers/fetch-all-paginated.helper";
 import { birthDateMask } from "@/shared/helpers/input-masks.helper";
 import type { IAso } from "@/shared/interfaces/https/aso";
 import {
@@ -18,9 +17,8 @@ import {
   type AsoType,
 } from "@/shared/interfaces/https/aso";
 import type { IEmployee } from "@/shared/interfaces/https/employee";
-import type { IExam } from "@/shared/interfaces/https/exam";
 import type { IOccupationalRisk } from "@/shared/interfaces/https/occupational-risk";
-import { examService } from "@/shared/services/exam.service";
+import { useCompanyExams } from "@/hooks/use-company-exams";
 import { cn } from "@/lib/utils";
 
 interface AsoFormProps {
@@ -120,41 +118,8 @@ export function AsoForm({
   const selectedCompanyId =
     selectedEmployee?.company?.id ?? defaultValues?.employee.company.id;
 
-  const [examsForCompany, setExamsForCompany] = useState<IExam[]>([]);
-  const [isLoadingCompanyExams, setIsLoadingCompanyExams] = useState(false);
-
-  useEffect(() => {
-    if (!selectedCompanyId) {
-      setExamsForCompany([]);
-      return;
-    }
-
-    let active = true;
-    setIsLoadingCompanyExams(true);
-
-    fetchAllPaginated((page, pageSize) =>
-      examService.list({ page, pageSize, companyId: selectedCompanyId })
-    )
-      .then((data) => {
-        if (active) {
-          setExamsForCompany(data);
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setExamsForCompany([]);
-        }
-      })
-      .finally(() => {
-        if (active) {
-          setIsLoadingCompanyExams(false);
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [selectedCompanyId]);
+  const { exams: examsForCompany, isLoading: isLoadingCompanyExams } =
+    useCompanyExams(selectedCompanyId);
 
   useEffect(() => {
     if (isLoadingCompanyExams || examsForCompany.length === 0) {
@@ -301,7 +266,7 @@ export function AsoForm({
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button
             type="button"
-            variant="outline"
+            variant="destructive"
             className="rounded-md"
             onClick={onCancel}
             disabled={isSubmitting}

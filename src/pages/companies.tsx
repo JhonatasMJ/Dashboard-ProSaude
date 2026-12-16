@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { ActionButton } from "@/components/ui/action-button";
 import { PageLayout } from "@/components/PageLayout";
 import { CompanyForm } from "@/components/Forms/CompanyForm";
 import { ButtonAnimatedIcon } from "@/components/ButtonAnimatedIcon";
@@ -144,6 +145,7 @@ export default function CompaniesPage() {
     nameFilter,
     setNameFilter,
     setPage,
+    setPageSize,
   } = useCompanies();
   const {
     formOpen,
@@ -179,38 +181,34 @@ export default function CompaniesPage() {
     iconRef: ReturnType<typeof useButtonAnimatedIcon>["iconRef"],
     rowHandlers: ReturnType<typeof useButtonAnimatedIcon>["rowHandlers"]
   ) => (
-    <Button
-      className="shrink-0 rounded-md py-4.5"
-      size="lg"
+    <ActionButton
+      tone="primary"
+      icon={<ButtonAnimatedIcon icon={PlusIcon} iconRef={iconRef} size={16} />}
       onClick={openCreate}
       {...rowHandlers}
     >
-      <ButtonAnimatedIcon icon={PlusIcon} iconRef={iconRef} size={16} />
       Nova empresa
-    </Button>
+    </ActionButton>
   );
 
   return (
     <PageLayout
       title="Empresas"
-      description="Liste, cadastre, edite e exclua empresas vinculadas ao sistema."
+      description={
+        <>
+          Liste, cadastre, edite e exclua empresas vinculadas ao sistema.
+          {!isLoading && !error && meta ? (
+            <span className="font-medium text-foreground/70">
+              {" "}
+              · {totalCount} {totalCount === 1 ? "empresa" : "empresas"}
+            </span>
+          ) : null}
+        </>
+      }
+      actions={createButton(plusIconHeader.iconRef, plusIconHeader.rowHandlers)}
     >
       <DataTable
-        title="Empresas"
-        description={
-          <>
-            Gerencie o cadastro de empresas da plataforma.
-            {!isLoading && !error && meta ? (
-              <>
-                {" "}
-                <span className="font-medium text-foreground/70">
-                  · {totalCount} {totalCount === 1 ? "empresa" : "empresas"}
-                </span>
-              </>
-            ) : null}
-          </>
-        }
-        headerActions={createButton(plusIconHeader.iconRef, plusIconHeader.rowHandlers)}
+        onPageSizeChange={setPageSize}
         filters={
           <DataTableSearchFilter
             value={nameFilter}

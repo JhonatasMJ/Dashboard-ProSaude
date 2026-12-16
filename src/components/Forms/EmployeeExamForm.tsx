@@ -1,5 +1,5 @@
 import { yupResolver } from "@hookform/resolvers/yup";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { useForm, useWatch, type Resolver } from "react-hook-form";
 import { DatePickerLabel } from "@/components/DatePickerLabel";
 import { InputLabel } from "@/components/InputLabel";
@@ -11,13 +11,11 @@ import { Button } from "@/components/ui/Button";
 import { employeeExamSchema } from "@/schemas/employee-exam.schema";
 import { employeeExamToFormValues } from "@/schemas/employee-exam.schema";
 import { dateToDateOnly } from "@/shared/helpers/date.helper";
-import { fetchAllPaginated } from "@/shared/helpers/fetch-all-paginated.helper";
 import { MAX_EXAM_PRICE } from "@/shared/helpers/currency-input.helper";
 import { birthDateMask, examTimeMask } from "@/shared/helpers/input-masks.helper";
 import type { IEmployee } from "@/shared/interfaces/https/employee";
 import type { IEmployeeExam } from "@/shared/interfaces/https/employee-exam";
-import type { IExam } from "@/shared/interfaces/https/exam";
-import { examService } from "@/shared/services/exam.service";
+import { useCompanyExams } from "@/hooks/use-company-exams";
 import type {
   EmployeeExamFormData,
   EmployeeExamPaymentMode,
@@ -146,41 +144,8 @@ export function EmployeeExamForm({
   const selectedCompanyId =
     selectedEmployee?.company?.id ?? defaultValues?.employee.company.id;
 
-  const [examsForCompany, setExamsForCompany] = useState<IExam[]>([]);
-  const [isLoadingCompanyExams, setIsLoadingCompanyExams] = useState(false);
-
-  useEffect(() => {
-    if (!selectedCompanyId) {
-      setExamsForCompany([]);
-      return;
-    }
-
-    let active = true;
-    setIsLoadingCompanyExams(true);
-
-    fetchAllPaginated((page, pageSize) =>
-      examService.list({ page, pageSize, companyId: selectedCompanyId })
-    )
-      .then((data) => {
-        if (active) {
-          setExamsForCompany(data);
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setExamsForCompany([]);
-        }
-      })
-      .finally(() => {
-        if (active) {
-          setIsLoadingCompanyExams(false);
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [selectedCompanyId]);
+  const { exams: examsForCompany, isLoading: isLoadingCompanyExams } =
+    useCompanyExams(selectedCompanyId);
 
   const examsForEmployee = examsForCompany;
 
@@ -407,7 +372,7 @@ export function EmployeeExamForm({
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button
             type="button"
-            variant="outline"
+            variant="destructive"
             className="rounded-md"
             onClick={onCancel}
             disabled={isSubmitting}

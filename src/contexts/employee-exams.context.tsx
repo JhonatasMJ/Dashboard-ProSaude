@@ -66,6 +66,9 @@ export interface EmployeeExamsContextValue {
   setExamDateFromFilter: (value: string) => void;
   setExamDateToFilter: (value: string) => void;
   setPage: (page: number) => void;
+  /** Linhas por página, calculadas pela tabela conforme a altura da tela. */
+  pageSize: number;
+  setPageSize: (pageSize: number) => void;
   refetch: () => Promise<void>;
   refetchFilterOptions: () => Promise<void>;
   createLink: (data: EmployeeExamFormData) => Promise<void>;
@@ -118,6 +121,7 @@ export function EmployeeExamsProvider({ children }: { children: ReactNode }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSizeState] = useState(TABLE_PAGE_SIZE);
   const [professionalNameFilter, setProfessionalNameFilter] = useState("");
   const [debouncedProfessionalName, setDebouncedProfessionalName] =
     useState("");
@@ -194,6 +198,16 @@ export function EmployeeExamsProvider({ children }: { children: ReactNode }) {
     setPage(1);
     setIsLoading(true);
   }, []);
+
+  const handlePageSizeChange = useCallback(
+    (nextPageSize: number) => {
+      if (nextPageSize === pageSize) return;
+      setPageSizeState(nextPageSize);
+      setPage(1);
+      setIsLoading(true);
+    },
+    [pageSize]
+  );
 
   const handlePageChange = useCallback((nextPage: number) => {
     setIsLoading(true);
@@ -290,10 +304,10 @@ export function EmployeeExamsProvider({ children }: { children: ReactNode }) {
   const listParams = useMemo(
     () => ({
       page,
-      pageSize: TABLE_PAGE_SIZE,
+      pageSize,
       ...exportListParams,
     }),
-    [page, exportListParams]
+    [page, pageSize, exportListParams]
   );
 
   const fetchLinks = useCallback(
@@ -541,6 +555,8 @@ export function EmployeeExamsProvider({ children }: { children: ReactNode }) {
       setExamDateFromFilter: handleExamDateFromChange,
       setExamDateToFilter: handleExamDateToChange,
       setPage: handlePageChange,
+      pageSize,
+      setPageSize: handlePageSizeChange,
       refetch: () => fetchLinks(true),
       refetchFilterOptions,
       createLink,
@@ -577,6 +593,8 @@ export function EmployeeExamsProvider({ children }: { children: ReactNode }) {
       handleExamDateFromChange,
       handleExamDateToChange,
       handlePageChange,
+      pageSize,
+      handlePageSizeChange,
       fetchLinks,
       refetchFilterOptions,
       createLink,

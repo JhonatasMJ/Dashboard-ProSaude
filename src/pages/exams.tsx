@@ -1,4 +1,5 @@
 import { Search } from "lucide-react";
+import { ActionButton } from "@/components/ui/action-button";
 import { PageLayout } from "@/components/PageLayout";
 import { toast } from "sonner";
 import { ExamForm } from "@/components/Forms/ExamForm";
@@ -183,6 +184,7 @@ export default function ExamsPage() {
     setNameFilter,
     setCompanyIdFilter,
     setPage,
+    setPageSize,
   } = useExams();
 
   const {
@@ -220,35 +222,31 @@ export default function ExamsPage() {
   return (
     <PageLayout
       title="Exames"
-      description="Cadastre exames por empresa, com preço, custo e lucro próprios."
+      description={
+        <>
+          Cadastre exames por empresa, com preço, custo e lucro próprios.
+          {!isLoading && !error && meta ? (
+            <span className="font-medium text-foreground/70">
+              {" "}
+              · {totalCount} {totalCount === 1 ? "exame" : "exames"}
+            </span>
+          ) : null}
+        </>
+      }
+      actions={
+        <ActionButton
+          tone="primary"
+          icon={<ButtonAnimatedIcon icon={PlusIcon} iconRef={plusIconHeader.iconRef} size={16} />}
+          onClick={openCreate}
+          disabled={isLoading || !canCreate}
+          {...plusIconHeader.rowHandlers}
+        >
+          Novo exame
+        </ActionButton>
+      }
     >
       <DataTable
-        title="Exames"
-        description={
-          <>
-            Exames por empresa, com preços e custos próprios.
-            {!isLoading && !error && meta ? (
-              <>
-                {" "}
-                <span className="font-medium text-foreground/70">
-                  · {totalCount} {totalCount === 1 ? "exame" : "exames"}
-                </span>
-              </>
-            ) : null}
-          </>
-        }
-        headerActions={
-          <Button
-            className="shrink-0 rounded-md py-4.5"
-            size="lg"
-            onClick={openCreate}
-            disabled={isLoading || !canCreate}
-            {...plusIconHeader.rowHandlers}
-          >
-            <ButtonAnimatedIcon icon={PlusIcon} iconRef={plusIconHeader.iconRef} size={16} />
-            Novo exame
-          </Button>
-        }
+        onPageSizeChange={setPageSize}
         filters={
           <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
             <CompanyFilterSelect

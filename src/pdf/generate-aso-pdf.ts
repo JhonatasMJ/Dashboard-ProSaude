@@ -2,7 +2,7 @@ import { addYears, format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
-import { PDF_BRAND } from "@/pdf/brand-theme";
+import { PDF_DOC, type PdfRgbColor } from "@/pdf/brand-theme";
 import {
   loadLogoForPdf,
   type LoadedPdfLogo,
@@ -15,6 +15,7 @@ import {
   fetchAllReportPages,
   type PdfProgressCallbacks,
 } from "@/pdf/report-progress";
+import { drawPageFooter, setRgb } from "@/pdf/report-layout";
 import type {
   IAso,
   IAsoExamRef,
@@ -40,8 +41,12 @@ export interface AsoPdfData {
 
 const MARGIN = 10;
 const PAGE_WIDTH = 210;
+const PAGE_HEIGHT = 297;
 const CONTENT_WIDTH = PAGE_WIDTH - MARGIN * 2;
-const LOGO_WIDTH = 16;
+const BOTTOM_LIMIT = PAGE_HEIGHT - 16;
+const SECTION_GAP = 2.5;
+const FIELD_HEIGHT = 10;
+const BORDER_WIDTH = 0.25;
 
 const LEGAL_TEXT =
   "Em cumprimento à Legislação Trabalhista Art. 168 e 169 da Seção V do Título II da CLT - Consolidação das Leis do Trabalho e Leis 7855-89 e 6514/77. Portaria 3214/78 (NR-7) e Portaria n° 24 de 29/12/1994 - PCMSO - Programa de Controle Médico e Saúde Ocupacional.";
@@ -69,11 +74,8 @@ const RISK_GROUP_LABELS: Record<OccupationalRiskCategory, string> = {
   ACIDENTES: "Grupo 5 - Riscos de Acidentes",
 };
 
-const TABLE_HEAD_FILL = PDF_BRAND.secondaryLight;
-const TABLE_HEAD_TEXT = PDF_BRAND.secondary;
-const SECTION_HEAD_FILL = PDF_BRAND.primary;
-const SECTION_HEAD_TEXT = PDF_BRAND.white;
-const DOCUMENT_HEAD_FILL = PDF_BRAND.secondary;
+const INK: PdfRgbColor = [...PDF_DOC.ink];
+const BORDER: PdfRgbColor = [...PDF_DOC.ruleStrong];
 
 /** Ex.: "ASO Admissional - João da Silva - Empresa X - 08-12-2026.pdf" */
 function buildAsoFilename(data: AsoPdfData): string {
@@ -98,168 +100,150 @@ function getValidityDate(asoDate: string): string {
   return format(addYears(parsed, 1), "dd/MM/yyyy", { locale: ptBR });
 }
 
-function setRgb(
-  doc: jsPDF,
-  color: readonly [number, number, number],
-  type: "fill" | "text" | "draw" = "fill"
-) {
-  if (type === "text") {
-    doc.setTextColor(color[0], color[1], color[2]);
-    return;
-  }
-  if (type === "draw") {
-    doc.setDrawColor(color[0], color[1], color[2]);
-    return;
-  }
-  doc.setFillColor(color[0], color[1], color[2]);
-}
-
-function setTextColor(doc: jsPDF) {
-  doc.setTextColor(0, 0, 0);
-}
-
-function drawBorderRect(
+function drawBox(
   doc: jsPDF,
   x: number,
   y: number,
   width: number,
-  height: number
+  height: number,
+  fill?: readonly [number, number, number]
 ) {
-  setRgb(doc, [0, 0, 0], "draw");
-  doc.setLineWidth(0.25);
+  setRgb(doc, BORDER, "draw");
+  doc.setLineWidth(BORDER_WIDTH);
+  if (fill) {
+    setRgb(doc, fill);
+    doc.rect(x, y, width, height, "FD");
+    return;
+  }
   doc.rect(x, y, width, height);
 }
 
-function drawSectionTitleBar(
-  doc: jsPDF,
-  x: number,
-  y: number,
-  width: number,
-  title: string
-): number {
-  const barHeight = 6;
-  setRgb(doc, SECTION_HEAD_FILL);
-  setRgb(doc, [0, 0, 0], "draw");
-  doc.setLineWidth(0.25);
-  doc.rect(x, y, width, barHeight, "FD");
+/** Garante espaço na página; se não houver, abre uma nova. */
+function ensureSpace(doc: jsPDF, y: number, needed: number): number {
+  if (y + needed <= BOTTOM_LIMIT) return y;
+  doc.addPage();
+  return MARGIN;
+}
+
+function getLastTableY(doc: jsPDF, fallback: number): number {
+  return (
+    (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable
+      ?.finalY ?? fallback
+  );
+}
+
+function drawSectionHeader(doc: jsPDF, y: number, title: string): number {
+  const height = 5.5;
+  drawBox(doc, MARGIN, y, CONTENT_WIDTH, height, PDF_DOC.headFill);
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(8);
-  setRgb(doc, SECTION_HEAD_TEXT, "text");
-  doc.text(title, x + width / 2, y + 4.2, { align: "center" });
-  return y + barHeight;
+  doc.setFontSize(7.5);
+  setRgb(doc, INK, "text");
+  doc.text(title, MARGIN + 2, y + 3.8);
+  return y + height;
+}
+
+interface FieldSpec {
+  label: string;
+  value: string;
+  /** Fração da largura da linha (a soma da linha deve dar 1). */
+  ratio: number;
+}
+
+/** Linha de campos de formulário: rótulo pequeno acima do valor. */
+function drawFieldRow(doc: jsPDF, y: number, fields: FieldSpec[]): number {
+  let x = MARGIN;
+  fields.forEach((field) => {
+    const width = CONTENT_WIDTH * field.ratio;
+    drawBox(doc, x, y, width, FIELD_HEIGHT);
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(6);
+    setRgb(doc, PDF_DOC.muted, "text");
+    doc.text(field.label.toUpperCase(), x + 1.8, y + 3.2);
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8.5);
+    setRgb(doc, INK, "text");
+    const [firstLine] = doc.splitTextToSize(field.value, width - 3.6);
+    doc.text(firstLine ?? "", x + 1.8, y + 7.8);
+
+    x += width;
+  });
+  return y + FIELD_HEIGHT;
 }
 
 function drawDocumentHeader(
   doc: jsPDF,
   logo: LoadedPdfLogo,
-  startY: number
+  startY: number,
+  asoDateFormatted: string,
+  validityDate: string
 ): number {
-  const headerPadding = 2;
-  const logoHeight = LOGO_WIDTH * logo.aspectRatio;
-  const logoX = MARGIN + headerPadding;
-  const logoY = startY + headerPadding;
-  const textX = logoX + LOGO_WIDTH + 4;
-  const textWidth = CONTENT_WIDTH - LOGO_WIDTH - headerPadding * 2 - 4;
-
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(10.5);
-  const titleLines = doc.splitTextToSize(
-    "ASO - ATESTADO DE SAÚDE OCUPACIONAL",
-    textWidth
-  );
+  const logoCellWidth = 30;
+  const dateCellWidth = 38;
+  const titleCellWidth = CONTENT_WIDTH - logoCellWidth - dateCellWidth;
+  const titleX = MARGIN + logoCellWidth;
+  const dateX = titleX + titleCellWidth;
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(6.5);
-  const legalLines = doc.splitTextToSize(LEGAL_TEXT, textWidth);
+  doc.setFontSize(6);
+  const legalLines = doc.splitTextToSize(LEGAL_TEXT, titleCellWidth - 8);
+  const height = Math.max(26, 15 + legalLines.length * 2.5);
 
-  const textBlockHeight = titleLines.length * 4 + legalLines.length * 2.6 + 1;
-  const headerHeight =
-    headerPadding * 2 + Math.max(logoHeight, textBlockHeight);
+  drawBox(doc, MARGIN, startY, logoCellWidth, height);
+  drawBox(doc, titleX, startY, titleCellWidth, height);
+  drawBox(doc, dateX, startY, dateCellWidth, height);
 
-  setRgb(doc, DOCUMENT_HEAD_FILL);
-  setRgb(doc, [0, 0, 0], "draw");
-  doc.setLineWidth(0.25);
-  doc.rect(MARGIN, startY, CONTENT_WIDTH, headerHeight, "FD");
-
+  const logoWidth = 16;
+  const logoHeight = logoWidth * logo.aspectRatio;
   doc.addImage(
     logo.dataUrl,
     "PNG",
-    logoX,
-    logoY,
-    LOGO_WIDTH,
+    MARGIN + (logoCellWidth - logoWidth) / 2,
+    startY + (height - logoHeight) / 2,
+    logoWidth,
     logoHeight
   );
 
-  setRgb(doc, PDF_BRAND.white, "text");
+  const titleCenterX = titleX + titleCellWidth / 2;
+  setRgb(doc, INK, "text");
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(10.5);
-  doc.text(titleLines, textX, logoY + 4);
+  doc.setFontSize(12);
+  doc.text("ATESTADO DE SAÚDE OCUPACIONAL", titleCenterX, startY + 6.5, {
+    align: "center",
+  });
+  doc.setFontSize(8);
+  setRgb(doc, PDF_DOC.muted, "text");
+  doc.text("ASO · NR-7", titleCenterX, startY + 10.5, { align: "center" });
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(6.5);
-  doc.text(legalLines, textX, logoY + 4 + titleLines.length * 4 + 1);
+  doc.setFontSize(6);
+  doc.text(legalLines, titleCenterX, startY + 14.5, { align: "center" });
 
-  return startY + headerHeight;
-}
+  const halfHeight = height / 2;
+  doc.setLineWidth(BORDER_WIDTH);
+  setRgb(doc, BORDER, "draw");
+  doc.line(dateX, startY + halfHeight, dateX + dateCellWidth, startY + halfHeight);
 
-function drawEmployeeInfoSection(
-  doc: jsPDF,
-  startY: number,
-  data: AsoPdfData,
-  asoDateFormatted: string
-): number {
-  const infoBoxHeight = 24;
-  drawBorderRect(doc, MARGIN, startY, CONTENT_WIDTH, infoBoxHeight);
+  [
+    { label: "DATA DO EXAME", value: asoDateFormatted, y: startY },
+    { label: "VÁLIDO ATÉ", value: validityDate, y: startY + halfHeight },
+  ].forEach((item) => {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(6);
+    setRgb(doc, PDF_DOC.muted, "text");
+    doc.text(item.label, dateX + dateCellWidth / 2, item.y + halfHeight / 2 - 1.2, {
+      align: "center",
+    });
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(10);
+    setRgb(doc, INK, "text");
+    doc.text(item.value, dateX + dateCellWidth / 2, item.y + halfHeight / 2 + 3.4, {
+      align: "center",
+    });
+  });
 
-  const col1X = MARGIN + 2;
-  const col2X = MARGIN + CONTENT_WIDTH / 2 + 1;
-  const row1Y = startY + 5;
-  const row2Y = startY + 10.5;
-  const row3Y = startY + 16;
-  const row4Y = startY + 21.5;
-
-  doc.setFontSize(7.5);
-  doc.setFont("helvetica", "bold");
-  setTextColor(doc);
-  doc.text("Funcionário (a):", col1X, row1Y);
-  doc.setFont("helvetica", "normal");
-  doc.text(data.employeeName, col1X + 24, row1Y);
-
-  doc.setFont("helvetica", "bold");
-  doc.text("CPF:", col2X, row1Y);
-  doc.setFont("helvetica", "normal");
-  doc.text(data.employeeCpf, col2X + 10, row1Y);
-
-  doc.setFont("helvetica", "bold");
-  doc.text("Empresa:", col1X, row2Y);
-  doc.setFont("helvetica", "normal");
-  const companyLines = doc.splitTextToSize(
-    data.companyName,
-    CONTENT_WIDTH / 2 - 18
-  );
-  doc.text(companyLines, col1X + 16, row2Y);
-
-  doc.setFont("helvetica", "bold");
-  doc.text("Função:", col2X, row2Y);
-  doc.setFont("helvetica", "normal");
-  doc.text(data.employeeJobTitle, col2X + 13, row2Y);
-
-  doc.setFont("helvetica", "bold");
-  doc.text("Data de Nascimento:", col1X, row3Y);
-  doc.setFont("helvetica", "normal");
-  doc.text(data.employeeBirthDate, col1X + 30, row3Y);
-
-  doc.setFont("helvetica", "bold");
-  doc.text("CNPJ/CAEPF:", col2X, row3Y);
-  doc.setFont("helvetica", "normal");
-  doc.text(data.companyTaxId, col2X + 22, row3Y);
-
-  doc.setFont("helvetica", "bold");
-  doc.text("Data do ASO:", col1X, row4Y);
-  doc.setFont("helvetica", "normal");
-  doc.text(asoDateFormatted, col1X + 22, row4Y);
-
-  return startY + infoBoxHeight;
+  return startY + height;
 }
 
 function drawCheckbox(
@@ -270,32 +254,43 @@ function drawCheckbox(
   checked: boolean
 ) {
   const boxSize = 3;
-  setRgb(doc, [0, 0, 0], "draw");
-  doc.rect(x, y - 2.6, boxSize, boxSize);
+  const boxTop = y - 2.5;
+  setRgb(doc, BORDER, "draw");
+  doc.setLineWidth(BORDER_WIDTH);
+  doc.rect(x, boxTop, boxSize, boxSize);
 
   if (checked) {
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(7);
-    setTextColor(doc);
-    doc.text("X", x + 0.55, y - 0.1);
+    setRgb(doc, INK, "draw");
+    doc.setLineWidth(0.45);
+    doc.line(x + 0.6, boxTop + 0.6, x + boxSize - 0.6, boxTop + boxSize - 0.6);
+    doc.line(x + boxSize - 0.6, boxTop + 0.6, x + 0.6, boxTop + boxSize - 0.6);
   }
 
-  doc.setFont("helvetica", "normal");
+  doc.setFont("helvetica", checked ? "bold" : "normal");
   doc.setFontSize(7.5);
-  setTextColor(doc);
-  doc.text(label, x + boxSize + 1.2, y);
+  setRgb(doc, INK, "text");
+  doc.text(label, x + boxSize + 1.5, y);
 }
 
-function drawCenteredCheckbox(
-  doc: jsPDF,
-  centerX: number,
-  y: number,
-  label: string,
-  checked: boolean
-) {
-  const labelWidth = doc.getTextWidth(label);
-  const totalWidth = 3 + 1.2 + labelWidth;
-  drawCheckbox(doc, centerX - totalWidth / 2, y, label, checked);
+function drawExamTypeSection(doc: jsPDF, y: number, asoType: AsoType): number {
+  y = drawSectionHeader(doc, y, "TIPO DE EXAME");
+  const boxHeight = 13;
+  drawBox(doc, MARGIN, y, CONTENT_WIDTH, boxHeight);
+
+  const columnWidth = CONTENT_WIDTH / 3;
+  EXAM_TYPE_ORDER.forEach((type, index) => {
+    const column = index % 3;
+    const row = Math.floor(index / 3);
+    drawCheckbox(
+      doc,
+      MARGIN + 3 + column * columnWidth,
+      y + 5 + row * 5,
+      ASO_TYPE_LABELS[type],
+      asoType === type
+    );
+  });
+
+  return y + boxHeight;
 }
 
 function mapRiskRow(risk: IAsoOccupationalRiskRef): [string, string] {
@@ -316,146 +311,152 @@ function drawDualColumnTable(
   startY: number,
   leftRows: string[][],
   rightRows: string[][],
-  head: [string, string]
+  head: [string, string],
+  firstColumnRatio: number
 ): number {
-  const gap = 2;
-  const columnWidth = (CONTENT_WIDTH - gap) / 2;
+  const columnWidth = CONTENT_WIDTH / 2;
   const leftX = MARGIN;
-  const rightX = MARGIN + columnWidth + gap;
+  const rightX = MARGIN + columnWidth;
+  const startPage = doc.getCurrentPageInfo().pageNumber;
 
   const tableOptions = {
     theme: "grid" as const,
-    margin: { left: 0, right: 0 },
+    tableWidth: columnWidth,
     styles: {
       font: "helvetica",
       fontSize: 7,
-      cellPadding: 1.5,
-      lineColor: [0, 0, 0] as [number, number, number],
+      cellPadding: { top: 1.4, right: 1.8, bottom: 1.4, left: 1.8 },
+      lineColor: BORDER,
       lineWidth: 0.15,
-      textColor: [0, 0, 0] as [number, number, number],
+      textColor: INK,
       overflow: "linebreak" as const,
-      valign: "top" as const,
+      valign: "middle" as const,
     },
     headStyles: {
-      fillColor: TABLE_HEAD_FILL,
-      textColor: TABLE_HEAD_TEXT,
+      fillColor: PDF_DOC.white,
+      textColor: PDF_DOC.muted,
       fontStyle: "bold" as const,
-      fontSize: 7,
-      halign: "center" as const,
+      fontSize: 6.5,
     },
     columnStyles: {
-      0: { cellWidth: columnWidth * 0.42 },
-      1: { cellWidth: columnWidth * 0.58 },
+      0: { cellWidth: columnWidth * firstColumnRatio },
+      1: { cellWidth: columnWidth * (1 - firstColumnRatio) },
     },
   };
 
   autoTable(doc, {
     ...tableOptions,
     startY,
-    tableWidth: columnWidth,
-    margin: { left: leftX, right: PAGE_WIDTH - leftX - columnWidth },
+    margin: { left: leftX, right: PAGE_WIDTH - leftX - columnWidth, bottom: 16 },
     head: [head],
     body: leftRows.length > 0 ? leftRows : [["—", "—"]],
   });
+  const leftFinalY = getLastTableY(doc, startY);
+  const leftEndPage = doc.getCurrentPageInfo().pageNumber;
 
-  const leftFinalY =
-    (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable
-      ?.finalY ?? startY;
-
+  doc.setPage(startPage);
   autoTable(doc, {
     ...tableOptions,
     startY,
-    tableWidth: columnWidth,
-    margin: { left: rightX, right: MARGIN },
+    margin: { left: rightX, right: MARGIN, bottom: 16 },
     head: [head],
     body: rightRows.length > 0 ? rightRows : [["", ""]],
   });
+  const rightFinalY = getLastTableY(doc, startY);
+  const rightEndPage = doc.getCurrentPageInfo().pageNumber;
 
-  const rightFinalY =
-    (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable
-      ?.finalY ?? startY;
-
-  return Math.max(leftFinalY, rightFinalY);
+  const endPage = Math.max(leftEndPage, rightEndPage);
+  doc.setPage(endPage);
+  if (leftEndPage === rightEndPage) return Math.max(leftFinalY, rightFinalY);
+  return leftEndPage > rightEndPage ? leftFinalY : rightFinalY;
 }
 
-function drawConclusionSection(doc: jsPDF, startY: number): number {
-  const conclusionBarY = drawSectionTitleBar(
-    doc,
-    MARGIN,
-    startY,
-    CONTENT_WIDTH,
-    "CONCLUSÃO DO EXAME"
-  );
-  const conclusionHeight = 20;
-  drawBorderRect(doc, MARGIN, conclusionBarY, CONTENT_WIDTH, conclusionHeight);
+function drawConclusionSection(doc: jsPDF, y: number): number {
+  y = drawSectionHeader(doc, y, "CONCLUSÃO DO EXAME");
+  const boxHeight = 16;
+  drawBox(doc, MARGIN, y, CONTENT_WIDTH, boxHeight);
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7);
-  setTextColor(doc);
+  setRgb(doc, INK, "text");
   const conclusionText =
     "Em cumprimento à NR-7, conforme item 7.5.19.1, letra 'e', atesto que o funcionário abaixo assinado foi examinado nesta data, sendo o resultado da avaliação considerado:";
-  const conclusionLines = doc.splitTextToSize(
-    conclusionText,
-    CONTENT_WIDTH - 10
-  );
-  doc.text(conclusionLines, PAGE_WIDTH / 2, conclusionBarY + 5, {
+  const lines = doc.splitTextToSize(conclusionText, CONTENT_WIDTH - 6);
+  doc.text(lines, MARGIN + 3, y + 4.5);
+
+  const checkboxY = y + boxHeight - 3.5;
+  drawCheckbox(doc, MARGIN + 3, checkboxY, "APTO", false);
+  drawCheckbox(doc, MARGIN + 35, checkboxY, "INAPTO", false);
+
+  return y + boxHeight;
+}
+
+function drawSignatureSection(
+  doc: jsPDF,
+  y: number,
+  employeeName: string,
+  asoDateFormatted: string
+): number {
+  const cellWidth = CONTENT_WIDTH / 2;
+  const headerY = y;
+  drawBox(doc, MARGIN, headerY, cellWidth, 5.5, PDF_DOC.headFill);
+  drawBox(doc, MARGIN + cellWidth, headerY, cellWidth, 5.5, PDF_DOC.headFill);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(7.5);
+  setRgb(doc, INK, "text");
+  doc.text("MÉDICO EXAMINADOR", MARGIN + 2, headerY + 3.8);
+  doc.text("RECIBO DO TRABALHADOR", MARGIN + cellWidth + 2, headerY + 3.8);
+
+  y = headerY + 5.5;
+  const bodyHeight = 34;
+  drawBox(doc, MARGIN, y, cellWidth, bodyHeight);
+  drawBox(doc, MARGIN + cellWidth, y, cellWidth, bodyHeight);
+
+  const lineHalf = 32;
+  const signatureY = y + 18;
+
+  // Médico examinador
+  const leftCenter = MARGIN + cellWidth / 2;
+  setRgb(doc, INK, "draw");
+  doc.setLineWidth(0.2);
+  doc.line(leftCenter - lineHalf, signatureY, leftCenter + lineHalf, signatureY);
+  setRgb(doc, INK, "text");
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(7.5);
+  doc.text(PHYSICIAN.name, leftCenter, signatureY + 4, { align: "center" });
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(7);
+  doc.text(`${PHYSICIAN.role} · ${PHYSICIAN.crm}`, leftCenter, signatureY + 8, {
+    align: "center",
+  });
+  doc.text(`Data: ${asoDateFormatted}`, leftCenter, signatureY + 12, {
     align: "center",
   });
 
-  const aptoY = conclusionBarY + conclusionHeight - 5;
-  const centerX = PAGE_WIDTH / 2;
-  drawCenteredCheckbox(doc, centerX - 14, aptoY, "APTO", false);
-  drawCenteredCheckbox(doc, centerX + 14, aptoY, "INAPTO", false);
+  // Recibo do trabalhador
+  const rightX = MARGIN + cellWidth;
+  const rightCenter = rightX + cellWidth / 2;
+  doc.setFontSize(6.5);
+  const receiptText =
+    "Declaro para fins de direitos que fui clinicamente examinado(a) e recebi a 2ª via do ASO - Atestado de Saúde Ocupacional - Nesta Data.";
+  doc.text(doc.splitTextToSize(receiptText, cellWidth - 6), rightX + 3, y + 4);
 
-  return conclusionBarY + conclusionHeight;
-}
-
-function drawPhysicianSection(
-  doc: jsPDF,
-  startY: number,
-  asoDateFormatted: string
-): number {
-  const sectionHeight = 24;
-  drawBorderRect(doc, MARGIN, startY, CONTENT_WIDTH, sectionHeight);
-
-  const centerX = PAGE_WIDTH / 2;
-  const signatureY = startY + 6;
-  setRgb(doc, [0, 0, 0], "draw");
   doc.setLineWidth(0.2);
-  doc.line(centerX - 35, signatureY, centerX + 35, signatureY);
-
+  doc.line(rightCenter - lineHalf, signatureY, rightCenter + lineHalf, signatureY);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(7.5);
-  setTextColor(doc);
-  doc.text(PHYSICIAN.name, centerX, signatureY + 4, { align: "center" });
+  const [nameLine] = doc.splitTextToSize(employeeName, cellWidth - 6);
+  doc.text(nameLine ?? "", rightCenter, signatureY + 4, { align: "center" });
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7);
-  doc.text(PHYSICIAN.role, centerX, signatureY + 8, { align: "center" });
-  doc.text(PHYSICIAN.crm, centerX, signatureY + 12, { align: "center" });
-  doc.text(asoDateFormatted, centerX, signatureY + 16, { align: "center" });
+  doc.text("Assinatura do Funcionário", rightCenter, signatureY + 8, {
+    align: "center",
+  });
+  doc.text("Data: ____/____/________", rightCenter, signatureY + 12, {
+    align: "center",
+  });
 
-  return startY + sectionHeight;
-}
-
-function drawValiditySection(
-  doc: jsPDF,
-  startY: number,
-  validityDate: string
-): number {
-  const sectionHeight = 8;
-  drawBorderRect(doc, MARGIN, startY, CONTENT_WIDTH, sectionHeight);
-
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(7.5);
-  setTextColor(doc);
-  doc.text(
-    `Validade do ASO: ${validityDate}`,
-    PAGE_WIDTH / 2,
-    startY + 5,
-    { align: "center" }
-  );
-
-  return startY + sectionHeight;
+  return y + bodyHeight;
 }
 
 export async function generateAsoPdf(
@@ -491,114 +492,81 @@ export async function generateAsoPdf(
     companyTaxId: company?.taxId ? formatTaxId(company.taxId) : "—",
   };
 
-  const logo = await loadLogoForPdf("white");
+  const logo = await loadLogoForPdf();
   await reportStage("rendering");
+  const generatedAt = new Date();
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const asoDateFormatted = formatDateBr(aso.date);
   const validityDate = getValidityDate(aso.date);
 
-  let y = drawDocumentHeader(doc, logo, MARGIN);
-  y = drawEmployeeInfoSection(doc, y, data, asoDateFormatted);
-  y += 3;
+  let y = drawDocumentHeader(doc, logo, MARGIN, asoDateFormatted, validityDate);
+  y += SECTION_GAP;
 
-  const examTypeBarY = drawSectionTitleBar(
-    doc,
-    MARGIN,
-    y,
-    CONTENT_WIDTH,
-    "TIPO DO EXAME"
-  );
-  const examTypeBoxHeight = 14;
-  drawBorderRect(doc, MARGIN, examTypeBarY, CONTENT_WIDTH, examTypeBoxHeight);
+  y = drawSectionHeader(doc, y, "IDENTIFICAÇÃO DA EMPRESA");
+  y = drawFieldRow(doc, y, [
+    { label: "Razão social", value: data.companyName, ratio: 0.7 },
+    { label: "CNPJ / CAEPF", value: data.companyTaxId, ratio: 0.3 },
+  ]);
+  y += SECTION_GAP;
 
-  const checkboxRows = [
-    EXAM_TYPE_ORDER.slice(0, 3),
-    EXAM_TYPE_ORDER.slice(3),
-  ];
+  y = drawSectionHeader(doc, y, "IDENTIFICAÇÃO DO TRABALHADOR");
+  y = drawFieldRow(doc, y, [
+    { label: "Nome do funcionário(a)", value: data.employeeName, ratio: 0.7 },
+    { label: "CPF", value: data.employeeCpf, ratio: 0.3 },
+  ]);
+  y = drawFieldRow(doc, y, [
+    { label: "Função", value: data.employeeJobTitle, ratio: 0.7 },
+    { label: "Data de nascimento", value: data.employeeBirthDate, ratio: 0.3 },
+  ]);
+  y += SECTION_GAP;
 
-  checkboxRows.forEach((rowTypes, rowIndex) => {
-    const checkboxY = examTypeBarY + 5 + rowIndex * 5.5;
-    let checkboxX = MARGIN + 2;
-    const checkboxGap = 62;
+  y = ensureSpace(doc, y, 19);
+  y = drawExamTypeSection(doc, y, aso.type);
+  y += SECTION_GAP;
 
-    rowTypes.forEach((type) => {
-      drawCheckbox(
-        doc,
-        checkboxX,
-        checkboxY,
-        ASO_TYPE_LABELS[type],
-        aso.type === type
-      );
-      checkboxX += checkboxGap;
-    });
-  });
-
-  y = examTypeBarY + examTypeBoxHeight + 3;
-
-  const risksBarY = drawSectionTitleBar(
-    doc,
-    MARGIN,
-    y,
-    CONTENT_WIDTH,
-    "RISCOS OCUPACIONAIS"
-  );
+  y = ensureSpace(doc, y, 18);
+  y = drawSectionHeader(doc, y, "RISCOS OCUPACIONAIS");
   const [leftRisks, rightRisks] = splitInHalf(aso.occupationalRisks);
   y = drawDualColumnTable(
     doc,
-    risksBarY,
+    y,
     leftRisks.map(mapRiskRow),
     rightRisks.map(mapRiskRow),
-    ["Grupo", "Descrição do Perigo"]
+    ["GRUPO", "DESCRIÇÃO DO PERIGO"],
+    0.42
   );
-  y += 3;
+  y += SECTION_GAP;
 
-  const examsBarY = drawSectionTitleBar(
-    doc,
-    MARGIN,
-    y,
-    CONTENT_WIDTH,
-    "EXAMES COMPLEMENTARES A QUE FOI SUBMETIDO"
-  );
+  y = ensureSpace(doc, y, 18);
+  y = drawSectionHeader(doc, y, "EXAMES COMPLEMENTARES REALIZADOS");
   const [leftExams, rightExams] = splitInHalf(aso.exams);
   y = drawDualColumnTable(
     doc,
-    examsBarY,
+    y,
     leftExams.map((exam) => mapExamRow(exam, aso.date)),
     rightExams.map((exam) => mapExamRow(exam, aso.date)),
-    ["Data", "Procedimento"]
+    ["DATA", "PROCEDIMENTO"],
+    0.26
   );
-  y += 3;
+  y += SECTION_GAP;
 
+  y = ensureSpace(doc, y, 22);
   y = drawConclusionSection(doc, y);
-  y = drawPhysicianSection(doc, y, asoDateFormatted);
-  y = drawValiditySection(doc, y, validityDate);
-  y += 3;
+  y += SECTION_GAP;
 
-  const receiptBarY = drawSectionTitleBar(
-    doc,
-    MARGIN,
-    y,
-    CONTENT_WIDTH,
-    "RECIBO"
-  );
-  const receiptHeight = 22;
-  drawBorderRect(doc, MARGIN, receiptBarY, CONTENT_WIDTH, receiptHeight);
+  y = ensureSpace(doc, y, 40);
+  drawSignatureSection(doc, y, data.employeeName, asoDateFormatted);
 
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(7);
-  setTextColor(doc);
-  const receiptText =
-    "Declaro para fins de direitos que fui clinicamente examinado(a) e recebi a 2ª via do ASO - Atestado de Saúde Ocupacional - Nesta Data.";
-  const receiptLines = doc.splitTextToSize(receiptText, CONTENT_WIDTH - 4);
-  doc.text(receiptLines, MARGIN + 2, receiptBarY + 5);
-
-  const receiptSignatureY = receiptBarY + receiptHeight - 5;
-  doc.line(MARGIN + 20, receiptSignatureY, MARGIN + 90, receiptSignatureY);
-  doc.line(MARGIN + 110, receiptSignatureY, MARGIN + 180, receiptSignatureY);
-  doc.setFontSize(6.5);
-  doc.text("Assinatura do Funcionário", MARGIN + 55, receiptSignatureY + 3.5, {
-    align: "center",
-  });
+  const pageCount = doc.getNumberOfPages();
+  for (let page = 1; page <= pageCount; page += 1) {
+    doc.setPage(page);
+    drawPageFooter(doc, {
+      label: `ASO ${ASO_TYPE_LABELS[aso.type] ?? ""} · ${data.employeeName}`,
+      generatedAt,
+      page,
+      pageCount,
+    });
+  }
 
   await reportStage("saving");
   doc.save(buildAsoFilename(data));

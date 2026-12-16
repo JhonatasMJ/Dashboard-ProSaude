@@ -65,11 +65,13 @@ export function SearchableSelect({
     [options, searchQuery]
   );
 
+  const handleOpenChange = (nextOpen: boolean) => {
+    setOpen(nextOpen);
+    if (!nextOpen) setSearchQuery("");
+  };
+
   useEffect(() => {
-    if (!open) {
-      setSearchQuery("");
-      return;
-    }
+    if (!open) return;
 
     const timer = window.setTimeout(() => {
       searchInputRef.current?.focus();
@@ -80,11 +82,11 @@ export function SearchableSelect({
 
   const handleSelect = (optionValue: string) => {
     onValueChange(optionValue);
-    setOpen(false);
+    handleOpenChange(false);
   };
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger
         disabled={disabled}
         render={
@@ -124,7 +126,7 @@ export function SearchableSelect({
               onKeyDown={(event) => {
                 if (event.key === "Escape") {
                   event.stopPropagation();
-                  setOpen(false);
+                  handleOpenChange(false);
                 }
               }}
             />

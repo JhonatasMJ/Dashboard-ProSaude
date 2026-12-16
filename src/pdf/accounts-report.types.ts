@@ -7,7 +7,6 @@ export type AccountsReportListParams = Omit<
 >;
 
 export interface GenerateAccountsReportPdfInput {
-  filterSummary: string[];
   onStage?: (stage: PdfReportStage) => void;
   /** Partes extras do nome do arquivo (filtros), ver `buildAccountsFilenameParts`. */
   filenameParts?: string[];

@@ -35,6 +35,9 @@ export interface OccupationalRisksContextValue {
   setCategoryFilter: (value: OccupationalRiskCategory | "") => void;
   setDescriptionFilter: (value: string) => void;
   setPage: (page: number) => void;
+  /** Linhas por página, calculadas pela tabela conforme a altura da tela. */
+  pageSize: number;
+  setPageSize: (pageSize: number) => void;
   refetch: () => Promise<void>;
   createRisk: (data: OccupationalRiskFormData) => Promise<void>;
   updateRisk: (id: string, data: OccupationalRiskFormData) => Promise<void>;
@@ -53,6 +56,7 @@ export function OccupationalRisksProvider({ children }: { children: ReactNode })
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSizeState] = useState(TABLE_PAGE_SIZE);
   const [categoryFilter, setCategoryFilterState] = useState<
     OccupationalRiskCategory | ""
   >("");
@@ -82,6 +86,16 @@ export function OccupationalRisksProvider({ children }: { children: ReactNode })
     setDescriptionFilterState(value);
   }, []);
 
+  const handlePageSizeChange = useCallback(
+    (nextPageSize: number) => {
+      if (nextPageSize === pageSize) return;
+      setPageSizeState(nextPageSize);
+      setPage(1);
+      setIsLoading(true);
+    },
+    [pageSize]
+  );
+
   const handlePageChange = useCallback((nextPage: number) => {
     setIsLoading(true);
     setPage(nextPage);
@@ -90,11 +104,11 @@ export function OccupationalRisksProvider({ children }: { children: ReactNode })
   const listParams = useMemo(
     () => ({
       page,
-      pageSize: TABLE_PAGE_SIZE,
+      pageSize,
       ...(categoryFilter ? { category: categoryFilter } : {}),
       ...(debouncedDescription ? { description: debouncedDescription } : {}),
     }),
-    [page, categoryFilter, debouncedDescription]
+    [page, pageSize, categoryFilter, debouncedDescription]
   );
 
   const fetchRisks = useCallback(
@@ -247,6 +261,8 @@ export function OccupationalRisksProvider({ children }: { children: ReactNode })
       setCategoryFilter: handleCategoryFilterChange,
       setDescriptionFilter: handleDescriptionFilterChange,
       setPage: handlePageChange,
+      pageSize,
+      setPageSize: handlePageSizeChange,
       refetch: () => fetchRisks(true),
       createRisk,
       updateRisk,
@@ -264,6 +280,8 @@ export function OccupationalRisksProvider({ children }: { children: ReactNode })
       handleCategoryFilterChange,
       handleDescriptionFilterChange,
       handlePageChange,
+      pageSize,
+      handlePageSizeChange,
       fetchRisks,
       createRisk,
       updateRisk,

@@ -1,4 +1,5 @@
 import { Search } from "lucide-react";
+import { ActionButton } from "@/components/ui/action-button";
 import { PageLayout } from "@/components/PageLayout";
 import { toast } from "sonner";
 import { ButtonAnimatedIcon } from "@/components/ButtonAnimatedIcon";
@@ -180,6 +181,7 @@ export default function EmployeesPage() {
     nameFilter,
     setNameFilter,
     setPage,
+    setPageSize,
   } = useEmployees();
 
   const {
@@ -217,40 +219,31 @@ export default function EmployeesPage() {
   return (
     <PageLayout
       title="Funcionários"
-      description="Cadastre funcionários por empresa. Os exames realizados são registrados em Vínculos."
+      description={
+        <>
+          Cadastre funcionários por empresa. Os exames realizados são registrados em Vínculos.
+          {!isLoading && !error && meta ? (
+            <span className="font-medium text-foreground/70">
+              {" "}
+              · {totalCount} {totalCount === 1 ? "funcionário" : "funcionários"}
+            </span>
+          ) : null}
+        </>
+      }
+      actions={
+        <ActionButton
+          tone="primary"
+          icon={<ButtonAnimatedIcon icon={PlusIcon} iconRef={plusIconHeader.iconRef} size={16} />}
+          onClick={openCreate}
+          disabled={!canCreate || isLoadingFilters}
+          {...plusIconHeader.rowHandlers}
+        >
+          Novo funcionário
+        </ActionButton>
+      }
     >
       <DataTable
-        title="Funcionários"
-        description={
-          <>
-            Cadastro de funcionários por empresa.
-            {!isLoading && !error && meta ? (
-              <>
-                {" "}
-                <span className="font-medium text-foreground/70">
-                  · {totalCount}{" "}
-                  {totalCount === 1 ? "funcionário" : "funcionários"}
-                </span>
-              </>
-            ) : null}
-          </>
-        }
-        headerActions={
-          <Button
-            className="shrink-0 rounded-md py-4.5"
-            size="lg"
-            onClick={openCreate}
-            disabled={!canCreate || isLoadingFilters}
-            {...plusIconHeader.rowHandlers}
-          >
-            <ButtonAnimatedIcon
-              icon={PlusIcon}
-              iconRef={plusIconHeader.iconRef}
-              size={16}
-            />
-            Novo funcionário
-          </Button>
-        }
+        onPageSizeChange={setPageSize}
         filters={
           <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:gap-4">
             <div className={cn(FILTER_FIELD_WRAPPER_CLASS, "min-w-0 flex-1")}>

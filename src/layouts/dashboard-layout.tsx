@@ -5,12 +5,14 @@ import logo from "@/assets/logo.svg";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/contexts/auth.context";
+import { useSidebarCollapsed } from "@/hooks/use-sidebar-collapsed";
 import { DashboardProvider } from "@/contexts/dashboard.context";
 
 export default function DashboardLayout() {
   const { isAuthenticated, isLoading } = useAuth();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const { collapsed, toggleCollapsed } = useSidebarCollapsed();
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
@@ -58,7 +60,12 @@ export default function DashboardLayout() {
 
   return (
     <div className="flex h-svh w-full overflow-hidden">
-      <AppSidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+      <AppSidebar
+        open={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+        collapsed={collapsed}
+        onToggleCollapsed={toggleCollapsed}
+      />
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <header className="flex shrink-0 items-center gap-3 border-b border-border bg-background px-4 py-3 lg:hidden">

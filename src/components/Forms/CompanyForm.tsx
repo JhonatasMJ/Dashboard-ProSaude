@@ -1,7 +1,7 @@
 import { yupResolver } from "@hookform/resolvers/yup";
 import { Loader2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { useForm, type Resolver } from "react-hook-form";
+import { useForm, useWatch, type Resolver } from "react-hook-form";
 import { toast } from "sonner";
 import { InputLabel } from "@/components/InputLabel";
 import { MaskedInputLabel } from "@/components/MaskedInputLabel";
@@ -73,14 +73,14 @@ export function CompanyForm({
   const isSheet = variant === "sheet";
   const [isFetchingCep, setIsFetchingCep] = useState(false);
 
-  const { control, handleSubmit, setValue, watch } = useForm<CompanyFormData>({
+  const { control, handleSubmit, setValue } = useForm<CompanyFormData>({
     resolver: yupResolver(companySchema) as Resolver<CompanyFormData>,
     defaultValues: defaultValues
       ? companyToFormValues(defaultValues)
       : emptyValues,
   });
 
-  const zipCode = watch("zipCode");
+  const zipCode = useWatch({ control, name: "zipCode" });
 
   const handleFetchAddress = async () => {
     const digits = zipCode?.replace(/\D/g, "") ?? "";
@@ -249,7 +249,7 @@ export function CompanyForm({
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button
             type="button"
-            variant="outline"
+            variant="destructive"
             className="rounded-md"
             onClick={onCancel}
             disabled={isSubmitting}

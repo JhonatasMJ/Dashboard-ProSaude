@@ -1,4 +1,6 @@
-import type { ReactNode } from "react";
+import { X } from "lucide-react";
+import { useRef, type ReactNode } from "react";
+import { useAutoPageSize } from "@/components/data-table/use-auto-page-size";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { DataTableSkeleton } from "@/components/data-table/DataTableSkeleton";
@@ -9,10 +11,18 @@ export interface DataTableEmptyState {
   action?: ReactNode;
 }
 
+export interface DataTableSelection {
+  /** Quantidade de linhas selecionadas; a barra só aparece quando > 0. */
+  count: number;
+  label: (count: number) => string;
+  /** Ações em lote (ex.: "Marcar como pagas"). */
+  actions: ReactNode;
+  onClear: () => void;
+}
+
 export interface DataTableProps {
-  title?: string;
-  description?: ReactNode;
-  headerActions?: ReactNode;
+  /** Barra flutuante de ações em lote, exibida com linhas selecionadas. */
+  selection?: DataTableSelection;
   filters?: ReactNode;
   warning?: ReactNode;
   isLoading: boolean;
@@ -26,12 +36,15 @@ export interface DataTableProps {
   skeletonColumns?: number;
   children: ReactNode;
   overlays?: ReactNode;
+  /**
+   * Recebe quantas linhas cabem na altura disponível da tela. Use para
+   * ajustar o tamanho da página da listagem.
+   */
+  onPageSizeChange?: (pageSize: number) => void;
 }
 
 export function DataTable({
-  title,
-  description,
-  headerActions,
+  selection,
   filters,
   warning,
   isLoading,
@@ -45,7 +58,12 @@ export function DataTable({
   skeletonColumns,
   children,
   overlays,
+  onPageSizeChange,
 }: DataTableProps) {
+  const contentRef = useRef<HTMLDivElement>(null);
+  const skeletonRef = useRef<HTMLDivElement>(null);
+  useAutoPageSize(contentRef, skeletonRef, onPageSizeChange);
+
   const filteredState = filteredEmptyState ?? {
     title: "Nenhum resultado encontrado",
     description: "Ajuste os filtros e tente novamente.",
@@ -53,29 +71,26 @@ export function DataTable({
 
   return (
     <>
-      <Card className="gap-0 overflow-hidden rounded-sm border border-border bg-white py-0 shadow-sm ring-0">
-        <div className="flex flex-col gap-4 border-b border-border bg-muted/20 px-5 py-5">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="font-semibold text-foreground">{title}</h2>
-              <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-            </div>
-            {headerActions ? (
-              <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
-                {headerActions}
-              </div>
-            ) : null}
+      <Card className="relative flex flex-col gap-0 overflow-hidden rounded-lg border border-border bg-card py-0 shadow-xs ring-0">
+        {filters || warning ? (
+          <div className="flex flex-col gap-3 border-b border-border px-5 py-4">
+            {filters}
+            {warning}
           </div>
+        ) : null}
 
-          {filters}
-          {warning}
-        </div>
 
         {isLoading &&
-          (skeleton ?? <DataTableSkeleton columns={skeletonColumns} />)}
+          (skeleton ?? (
+            <DataTableSkeleton
+              ref={onPageSizeChange ? skeletonRef : undefined}
+              columns={skeletonColumns}
+              fill={Boolean(onPageSizeChange)}
+            />
+          ))}
 
         {!isLoading && error && (
-          <div className="flex flex-col items-center gap-3 px-5 py-12 text-center">
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 px-5 py-12 text-center">
             <p className="text-sm text-destructive">{error}</p>
             {onRetry ? (
               <Button
@@ -91,7 +106,7 @@ export function DataTable({
         )}
 
         {isEmpty && !hasActiveFilters && !isLoading && !error && (
-          <div className="flex flex-col items-center gap-3 px-5 py-16 text-center">
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 px-5 py-16 text-center">
             <div className="space-y-1">
               <p className="font-medium text-foreground">{emptyState.title}</p>
               <p className="max-w-sm text-sm text-muted-foreground">
@@ -103,7 +118,7 @@ export function DataTable({
         )}
 
         {isEmpty && hasActiveFilters && !isLoading && !error && (
-          <div className="flex flex-col items-center gap-2 px-5 py-16 text-center">
+          <div className="flex flex-1 flex-col items-center justify-center gap-2 px-5 py-16 text-center">
             <p className="font-medium text-foreground">{filteredState.title}</p>
             <p className="max-w-sm text-sm text-muted-foreground">
               {filteredState.description}
@@ -112,7 +127,39 @@ export function DataTable({
           </div>
         )}
 
-        {!isLoading && !error && !isEmpty && children}
+        {!isLoading && !error && !isEmpty && (
+          <>
+          {selection && selection.count > 0 ? (
+            <div
+              role="toolbar"
+              aria-label="Ações em lote"
+              className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-lg border border-border bg-popover py-1.5 pr-1.5 pl-4 shadow-lg"
+            >
+              <p className="mr-2 text-sm font-medium whitespace-nowrap text-foreground">
+                {selection.label(selection.count)}
+              </p>
+              {selection.actions}
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-8 rounded-md text-muted-foreground"
+                onClick={selection.onClear}
+                aria-label="Limpar seleção"
+                title="Limpar seleção"
+              >
+                <X className="size-4" aria-hidden />
+              </Button>
+            </div>
+          ) : null}
+
+          <div
+            ref={contentRef}
+            className="flex flex-col [&_tbody_tr]:h-(--auto-row-height)"
+          >
+            {children}
+          </div>
+          </>
+        )}
       </Card>
 
       {overlays}
