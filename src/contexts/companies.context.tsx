@@ -29,6 +29,9 @@ export interface CompaniesContextValue {
   page: number;
   setNameFilter: (value: string) => void;
   setPage: (page: number) => void;
+  /** Linhas por página, calculadas pela tabela conforme a altura da tela. */
+  pageSize: number;
+  setPageSize: (pageSize: number) => void;
   refetch: () => Promise<void>;
   createCompany: (data: CompanyFormData) => Promise<void>;
   updateCompany: (id: string, data: CompanyFormData) => Promise<void>;
@@ -46,6 +49,7 @@ export function CompaniesProvider({ children }: { children: ReactNode }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSizeState] = useState(TABLE_PAGE_SIZE);
   const [nameFilter, setNameFilter] = useState("");
   const [debouncedName, setDebouncedName] = useState("");
 
@@ -58,6 +62,16 @@ export function CompaniesProvider({ children }: { children: ReactNode }) {
 
     return () => window.clearTimeout(timer);
   }, [nameFilter]);
+
+  const handlePageSizeChange = useCallback(
+    (nextPageSize: number) => {
+      if (nextPageSize === pageSize) return;
+      setPageSizeState(nextPageSize);
+      setPage(1);
+      setIsLoading(true);
+    },
+    [pageSize]
+  );
 
   const handlePageChange = useCallback((nextPage: number) => {
     setIsLoading(true);
@@ -75,7 +89,7 @@ export function CompaniesProvider({ children }: { children: ReactNode }) {
       try {
         const response = await companyService.list({
           page,
-          pageSize: TABLE_PAGE_SIZE,
+          pageSize,
           ...(debouncedName ? { name: debouncedName } : {}),
         });
 
@@ -98,7 +112,7 @@ export function CompaniesProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [page, debouncedName, startRequest, isStaleRequest]
+    [page, pageSize, debouncedName, startRequest, isStaleRequest]
   );
 
   useEffect(() => {
@@ -108,7 +122,7 @@ export function CompaniesProvider({ children }: { children: ReactNode }) {
     companyService
       .list({
         page,
-        pageSize: TABLE_PAGE_SIZE,
+        pageSize,
         ...(debouncedName ? { name: debouncedName } : {}),
       })
       .then((response) => {
@@ -134,7 +148,7 @@ export function CompaniesProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [page, debouncedName, startRequest, isStaleRequest]);
+  }, [page, pageSize, debouncedName, startRequest, isStaleRequest]);
 
   const createCompany = useCallback(
     async (formData: CompanyFormData) => {
@@ -209,6 +223,8 @@ export function CompaniesProvider({ children }: { children: ReactNode }) {
       page,
       setNameFilter,
       setPage: handlePageChange,
+      pageSize,
+      setPageSize: handlePageSizeChange,
       refetch: () => fetchCompanies(true),
       createCompany,
       updateCompany,
@@ -223,6 +239,8 @@ export function CompaniesProvider({ children }: { children: ReactNode }) {
       nameFilter,
       page,
       handlePageChange,
+      pageSize,
+      handlePageSizeChange,
       fetchCompanies,
       createCompany,
       updateCompany,

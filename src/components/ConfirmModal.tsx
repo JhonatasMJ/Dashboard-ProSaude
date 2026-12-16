@@ -43,6 +43,7 @@ export function ConfirmModal({
 
         <div className="flex w-full gap-2 border-t border-border bg-muted/50 px-5 py-4">
           <AlertDialogCancel
+            variant={confirmVariant === "destructive" ? "outline" : "destructive"}
             disabled={isLoading}
             className="h-9.5 min-w-0 flex-1 rounded-md"
           >

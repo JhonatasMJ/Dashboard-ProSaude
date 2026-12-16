@@ -47,6 +47,9 @@ export interface AsosContextValue {
   setDateFromFilter: (value: string) => void;
   setDateToFilter: (value: string) => void;
   setPage: (page: number) => void;
+  /** Linhas por página, calculadas pela tabela conforme a altura da tela. */
+  pageSize: number;
+  setPageSize: (pageSize: number) => void;
   refetch: () => Promise<void>;
   refetchFilterOptions: () => Promise<void>;
   createAso: (data: AsoFormData) => Promise<void>;
@@ -85,6 +88,7 @@ export function AsosProvider({ children }: { children: ReactNode }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSizeState] = useState(TABLE_PAGE_SIZE);
   const [employeeIdFilter, setEmployeeIdFilterState] = useState("");
   const [typeFilter, setTypeFilterState] = useState<AsoType | "">("");
   const [dateFromFilter, setDateFromFilterState] = useState("");
@@ -113,6 +117,16 @@ export function AsosProvider({ children }: { children: ReactNode }) {
     setPage(1);
     setIsLoading(true);
   }, []);
+
+  const handlePageSizeChange = useCallback(
+    (nextPageSize: number) => {
+      if (nextPageSize === pageSize) return;
+      setPageSizeState(nextPageSize);
+      setPage(1);
+      setIsLoading(true);
+    },
+    [pageSize]
+  );
 
   const handlePageChange = useCallback((nextPage: number) => {
     setIsLoading(true);
@@ -168,13 +182,13 @@ export function AsosProvider({ children }: { children: ReactNode }) {
   const listParams = useMemo(
     () => ({
       page,
-      pageSize: TABLE_PAGE_SIZE,
+      pageSize,
       ...(employeeIdFilter ? { employeeId: employeeIdFilter } : {}),
       ...(typeFilter ? { type: typeFilter } : {}),
       ...(dateFromFilter ? { dateFrom: dateFromFilter } : {}),
       ...(dateToFilter ? { dateTo: dateToFilter } : {}),
     }),
-    [page, employeeIdFilter, typeFilter, dateFromFilter, dateToFilter]
+    [page, pageSize, employeeIdFilter, typeFilter, dateFromFilter, dateToFilter]
   );
 
   const fetchAsos = useCallback(
@@ -324,6 +338,8 @@ export function AsosProvider({ children }: { children: ReactNode }) {
       setDateFromFilter: handleDateFromChange,
       setDateToFilter: handleDateToChange,
       setPage: handlePageChange,
+      pageSize,
+      setPageSize: handlePageSizeChange,
       refetch: () => fetchAsos(true),
       refetchFilterOptions,
       createAso,
@@ -350,6 +366,8 @@ export function AsosProvider({ children }: { children: ReactNode }) {
       handleDateFromChange,
       handleDateToChange,
       handlePageChange,
+      pageSize,
+      handlePageSizeChange,
       fetchAsos,
       refetchFilterOptions,
       createAso,

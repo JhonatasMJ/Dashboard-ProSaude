@@ -1,161 +1,6 @@
-import * as React from "react";
-import {
-  ChevronLeft,
-  ChevronRight,
-  MoreHorizontal,
-} from "lucide-react";
-import { buttonVariants } from "@/components/ui/Button";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { IPaginationMeta } from "@/shared/interfaces/https/pagination";
-
-function PaginationRoot({
-  className,
-  ...props
-}: React.ComponentProps<"nav">) {
-  return (
-    <nav
-      role="navigation"
-      aria-label="Paginação"
-      className={cn("flex w-full justify-end", className)}
-      {...props}
-    />
-  );
-}
-
-function PaginationContent({
-  className,
-  ...props
-}: React.ComponentProps<"ul">) {
-  return (
-    <ul
-      className={cn("flex flex-row items-center gap-1", className)}
-      {...props}
-    />
-  );
-}
-
-function PaginationItem({ className, ...props }: React.ComponentProps<"li">) {
-  return <li className={cn("", className)} {...props} />;
-}
-
-type PaginationLinkProps = {
-  isActive?: boolean;
-  disabled?: boolean;
-} & Pick<React.ComponentProps<"button">, "onClick" | "aria-label" | "children"> &
-  React.ComponentProps<"button">;
-
-function PaginationLink({
-  className,
-  isActive,
-  disabled,
-  children,
-  ...props
-}: PaginationLinkProps) {
-  return (
-    <button
-      type="button"
-      aria-current={isActive ? "page" : undefined}
-      disabled={disabled}
-      className={cn(
-        buttonVariants({
-          variant: isActive ? "default" : "ghost",
-          size: "icon",
-        }),
-        "size-9",
-        isActive && "border-primary",
-        className
-      )}
-      {...props}
-    >
-      {children}
-    </button>
-  );
-}
-
-function PaginationPrevious({
-  className,
-  disabled,
-  onClick,
-  label = "Anterior",
-}: {
-  className?: string;
-  disabled?: boolean;
-  onClick?: () => void;
-  label?: string;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label="Ir para página anterior"
-      disabled={disabled}
-      onClick={onClick}
-      className={cn(
-        buttonVariants({ variant: "ghost", size: "default" }),
-        "gap-1 px-2.5 sm:pl-2.5",
-        className
-      )}
-    >
-      <ChevronLeft className="size-4" />
-      <span className="hidden sm:inline">{label}</span>
-    </button>
-  );
-}
-
-function PaginationNext({
-  className,
-  disabled,
-  onClick,
-  label = "Próxima",
-}: {
-  className?: string;
-  disabled?: boolean;
-  onClick?: () => void;
-  label?: string;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label="Ir para próxima página"
-      disabled={disabled}
-      onClick={onClick}
-      className={cn(
-        buttonVariants({ variant: "ghost", size: "default" }),
-        "gap-1 px-2.5 sm:pr-2.5",
-        className
-      )}
-    >
-      <span className="hidden sm:inline">{label}</span>
-      <ChevronRight className="size-4" />
-    </button>
-  );
-}
-
-function PaginationEllipsis({ className }: { className?: string }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "flex size-9 items-center justify-center",
-        className
-      )}
-    >
-      <MoreHorizontal className="size-4" />
-      <span className="sr-only">Mais páginas</span>
-    </span>
-  );
-}
-
-export {
-  PaginationRoot,
-  PaginationContent,
-  PaginationItem,
-  PaginationLink,
-  PaginationPrevious,
-  PaginationNext,
-  PaginationEllipsis,
-};
-
-// --- Paginação com dados (uso em listas/tabelas) ---
 
 export type PaginationProps = {
   onPageChange: (page: number) => void;
@@ -164,15 +9,7 @@ export type PaginationProps = {
   className?: string;
   previousLabel?: string;
   nextLabel?: string;
-} & (
-  | { meta: IPaginationMeta }
-  | {
-      page: number;
-      pageSize: number;
-      total: number;
-      totalPages: number;
-    }
-);
+} & PaginationDataProps;
 
 type PaginationDataProps =
   | { meta: IPaginationMeta }
@@ -182,6 +19,11 @@ type PaginationDataProps =
       total: number;
       totalPages: number;
     };
+
+/** Quantidade fixa de posições na barra, para ela não "pular" ao navegar. */
+const MAX_VISIBLE_SLOTS = 7;
+
+const numberFormatter = new Intl.NumberFormat("pt-BR");
 
 function resolvePaginationProps(props: PaginationDataProps): IPaginationMeta {
   if ("meta" in props) {
@@ -196,27 +38,28 @@ function resolvePaginationProps(props: PaginationDataProps): IPaginationMeta {
   };
 }
 
+function range(from: number, to: number): number[] {
+  return Array.from({ length: to - from + 1 }, (_, index) => from + index);
+}
+
+/**
+ * Sempre devolve até 7 posições: primeira, última, vizinhas da atual e
+ * reticências onde houver salto.
+ */
 function getVisiblePages(
   currentPage: number,
   totalPages: number
 ): (number | "ellipsis")[] {
-  if (totalPages <= 5) {
-    return Array.from({ length: totalPages }, (_, i) => i + 1);
+  if (totalPages <= MAX_VISIBLE_SLOTS) {
+    return range(1, totalPages);
   }
 
-  if (currentPage <= 3) {
-    return [1, 2, 3, 4, "ellipsis", totalPages];
+  if (currentPage <= 4) {
+    return [...range(1, 5), "ellipsis", totalPages];
   }
 
-  if (currentPage >= totalPages - 2) {
-    return [
-      1,
-      "ellipsis",
-      totalPages - 3,
-      totalPages - 2,
-      totalPages - 1,
-      totalPages,
-    ];
+  if (currentPage >= totalPages - 3) {
+    return [1, "ellipsis", ...range(totalPages - 4, totalPages)];
   }
 
   return [
@@ -228,6 +71,39 @@ function getVisiblePages(
     "ellipsis",
     totalPages,
   ];
+}
+
+const BASE_BUTTON_CLASS =
+  "inline-flex size-7.5 shrink-0 cursor-pointer items-center justify-center rounded-md border text-xs shadow-xs transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40";
+
+const IDLE_BUTTON_CLASS =
+  "border-border bg-background text-foreground hover:border-primary/40 hover:bg-muted";
+
+function StepButton({
+  direction,
+  label,
+  disabled,
+  onClick,
+}: {
+  direction: "previous" | "next";
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  const Icon = direction === "previous" ? ChevronLeft : ChevronRight;
+
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(BASE_BUTTON_CLASS, IDLE_BUTTON_CLASS)}
+    >
+      <Icon className="size-3.5" aria-hidden />
+    </button>
+  );
 }
 
 export function Pagination({
@@ -257,58 +133,80 @@ export function Pagination({
 
   return (
     <div
+      data-slot="pagination"
       className={cn(
-        "flex w-full flex-col gap-3 border-t border-border px-5 py-4 sm:flex-row sm:items-center sm:justify-between",
+        "flex w-full flex-col gap-3 border-t border-border px-5 py-2.5 sm:flex-row sm:items-center sm:justify-between",
         className
       )}
     >
-      <p className="text-sm text-muted-foreground">
-        Exibindo{" "}
+      <p className="text-sm text-muted-foreground tabular-nums">
+        Mostrando{" "}
         <span className="font-medium text-foreground">
-          {start}–{end}
+          {numberFormatter.format(start)}–{numberFormatter.format(end)}
         </span>{" "}
         de{" "}
-        <span className="font-medium text-foreground">{total}</span>
+        <span className="font-medium text-foreground">
+          {numberFormatter.format(total)}
+        </span>{" "}
+        {total === 1 ? "registro" : "registros"}
       </p>
 
-      <PaginationRoot className="w-auto shrink-0 self-end sm:self-auto">
-        <PaginationContent>
-          <PaginationItem>
-            <PaginationPrevious
-              disabled={disabled || page <= 1}
-              onClick={() => goTo(page - 1)}
-              label={previousLabel}
-            />
-          </PaginationItem>
+      <nav
+        aria-label="Paginação"
+        className="flex items-center justify-between gap-1 sm:justify-end"
+      >
+        <StepButton
+          direction="previous"
+          label={previousLabel}
+          disabled={disabled || page <= 1}
+          onClick={() => goTo(page - 1)}
+        />
 
+        <span className="flex h-7.5 flex-1 items-center justify-center rounded-md border border-border px-3 text-xs text-muted-foreground tabular-nums sm:hidden">
+          Página <span className="font-medium text-foreground">{page}</span> de{" "}
+          {totalPages}
+        </span>
+
+        <ul className="hidden items-center gap-1 sm:flex">
           {visiblePages.map((item, index) =>
             item === "ellipsis" ? (
-              <PaginationItem key={`ellipsis-${index}`}>
-                <PaginationEllipsis />
-              </PaginationItem>
+              <li
+                key={`ellipsis-${index}`}
+                aria-hidden
+                className="flex size-7.5 items-center justify-center text-xs text-muted-foreground"
+              >
+                …
+              </li>
             ) : (
-              <PaginationItem key={item}>
-                <PaginationLink
-                  isActive={item === page}
+              <li key={item}>
+                <button
+                  type="button"
+                  aria-label={`Página ${item}`}
+                  aria-current={item === page ? "page" : undefined}
                   disabled={disabled}
                   onClick={() => goTo(item)}
-                  aria-label={`Página ${item}`}
+                  className={cn(
+                    BASE_BUTTON_CLASS,
+                    "w-auto min-w-7.5 px-1.5 tabular-nums",
+                    item === page
+                      ? "border-primary bg-primary font-semibold text-primary-foreground"
+                      : IDLE_BUTTON_CLASS
+                  )}
                 >
                   {item}
-                </PaginationLink>
-              </PaginationItem>
+                </button>
+              </li>
             )
           )}
+        </ul>
 
-          <PaginationItem>
-            <PaginationNext
-              disabled={disabled || page >= totalPages}
-              onClick={() => goTo(page + 1)}
-              label={nextLabel}
-            />
-          </PaginationItem>
-        </PaginationContent>
-      </PaginationRoot>
+        <StepButton
+          direction="next"
+          label={nextLabel}
+          disabled={disabled || page >= totalPages}
+          onClick={() => goTo(page + 1)}
+        />
+      </nav>
     </div>
   );
 }

@@ -32,6 +32,9 @@ export interface UsersContextValue {
   page: number;
   setNameFilter: (value: string) => void;
   setPage: (page: number) => void;
+  /** Linhas por página, calculadas pela tabela conforme a altura da tela. */
+  pageSize: number;
+  setPageSize: (pageSize: number) => void;
   refetch: () => Promise<void>;
   createUser: (data: UserRegisterFormData) => Promise<void>;
   deleteUser: (id: string) => Promise<void>;
@@ -48,6 +51,7 @@ export function UsersProvider({ children }: { children: ReactNode }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSizeState] = useState(TABLE_PAGE_SIZE);
   const [nameFilter, setNameFilter] = useState("");
   const [debouncedName, setDebouncedName] = useState("");
 
@@ -60,6 +64,16 @@ export function UsersProvider({ children }: { children: ReactNode }) {
 
     return () => window.clearTimeout(timer);
   }, [nameFilter]);
+
+  const handlePageSizeChange = useCallback(
+    (nextPageSize: number) => {
+      if (nextPageSize === pageSize) return;
+      setPageSizeState(nextPageSize);
+      setPage(1);
+      setIsLoading(true);
+    },
+    [pageSize]
+  );
 
   const handlePageChange = useCallback((nextPage: number) => {
     setIsLoading(true);
@@ -77,7 +91,7 @@ export function UsersProvider({ children }: { children: ReactNode }) {
       try {
         const response = await userService.list({
           page,
-          pageSize: TABLE_PAGE_SIZE,
+          pageSize,
           ...(debouncedName ? { name: debouncedName } : {}),
         });
 
@@ -100,7 +114,7 @@ export function UsersProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [page, debouncedName, startRequest, isStaleRequest]
+    [page, pageSize, debouncedName, startRequest, isStaleRequest]
   );
 
   useEffect(() => {
@@ -110,7 +124,7 @@ export function UsersProvider({ children }: { children: ReactNode }) {
     userService
       .list({
         page,
-        pageSize: TABLE_PAGE_SIZE,
+        pageSize,
         ...(debouncedName ? { name: debouncedName } : {}),
       })
       .then((response) => {
@@ -136,7 +150,7 @@ export function UsersProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [page, debouncedName, startRequest, isStaleRequest]);
+  }, [page, pageSize, debouncedName, startRequest, isStaleRequest]);
 
   const createUser = useCallback(
     async (formData: UserRegisterFormData) => {
@@ -197,6 +211,8 @@ export function UsersProvider({ children }: { children: ReactNode }) {
       page,
       setNameFilter,
       setPage: handlePageChange,
+      pageSize,
+      setPageSize: handlePageSizeChange,
       refetch: () => fetchUsers(true),
       createUser,
       deleteUser,
@@ -210,6 +226,8 @@ export function UsersProvider({ children }: { children: ReactNode }) {
       nameFilter,
       page,
       handlePageChange,
+      pageSize,
+      handlePageSizeChange,
       fetchUsers,
       createUser,
       deleteUser,

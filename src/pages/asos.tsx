@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { ActionButton } from "@/components/ui/action-button";
 import { PageLayout } from "@/components/PageLayout";
 import { toast } from "sonner";
 import fichaPdf from "@/assets/ficha.pdf";
@@ -250,6 +251,7 @@ export default function AsosPage() {
     dateToFilter,
     setDateToFilter,
     setPage,
+    setPageSize,
   } = useAsos();
 
   const {
@@ -323,39 +325,31 @@ export default function AsosPage() {
   return (
     <PageLayout
       title="Emissão de ASO"
-      description="Emita, edite e exclua atestados de saúde ocupacional com exames e riscos associados."
+      description={
+        <>
+          Emita, edite e exclua atestados de saúde ocupacional com exames e riscos associados.
+          {!isLoading && !error && meta ? (
+            <span className="font-medium text-foreground/70">
+              {" "}
+              · {totalCount} {totalCount === 1 ? "ASO" : "ASOs"}
+            </span>
+          ) : null}
+        </>
+      }
+      actions={
+        <ActionButton
+          tone="primary"
+          icon={<ButtonAnimatedIcon icon={PlusIcon} iconRef={plusIconHeader.iconRef} size={16} />}
+          onClick={handleOpenCreate}
+          disabled={!canCreate || isLoadingFilters}
+          {...plusIconHeader.rowHandlers}
+        >
+          Emitir ASO
+        </ActionButton>
+      }
     >
       <DataTable
-        title="Emissão de ASO"
-        description={
-          <>
-            Emita e gerencie atestados de saúde ocupacional.
-            {!isLoading && !error && meta ? (
-              <>
-                {" "}
-                <span className="font-medium text-foreground/70">
-                  · {totalCount} {totalCount === 1 ? "ASO" : "ASOs"}
-                </span>
-              </>
-            ) : null}
-          </>
-        }
-        headerActions={
-          <Button
-            className="rounded-md py-4.5"
-            size="lg"
-            onClick={handleOpenCreate}
-            disabled={!canCreate || isLoadingFilters}
-            {...plusIconHeader.rowHandlers}
-          >
-            <ButtonAnimatedIcon
-              icon={PlusIcon}
-              iconRef={plusIconHeader.iconRef}
-              size={16}
-            />
-            Emitir ASO
-          </Button>
-        }
+        onPageSizeChange={setPageSize}
         filters={
           <div className={FILTER_GRID_CLASS}>
             <EmployeeFilterSelect

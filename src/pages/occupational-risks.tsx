@@ -1,4 +1,5 @@
 import { Search } from "lucide-react";
+import { ActionButton } from "@/components/ui/action-button";
 import { PageLayout } from "@/components/PageLayout";
 import { useMemo } from "react";
 import { toast } from "sonner";
@@ -256,6 +257,7 @@ export default function OccupationalRisksPage() {
     descriptionFilter,
     setDescriptionFilter,
     setPage,
+    setPageSize,
   } = useOccupationalRisks();
   const {
     formOpen,
@@ -291,34 +293,30 @@ export default function OccupationalRisksPage() {
   return (
     <PageLayout
       title="Riscos Ocupacionais"
-      description="Liste, cadastre, edite e exclua riscos ocupacionais por categoria e descrição."
+      description={
+        <>
+          Liste, cadastre, edite e exclua riscos ocupacionais por categoria e descrição.
+          {!isLoading && !error && meta ? (
+            <span className="font-medium text-foreground/70">
+              {" "}
+              · {totalCount} {totalCount === 1 ? "risco" : "riscos"}
+            </span>
+          ) : null}
+        </>
+      }
+      actions={
+        <ActionButton
+          tone="primary"
+          icon={<ButtonAnimatedIcon icon={PlusIcon} iconRef={plusIconHeader.iconRef} size={16} />}
+          onClick={openCreate}
+          {...plusIconHeader.rowHandlers}
+        >
+          Novo risco
+        </ActionButton>
+      }
     >
       <DataTable
-        title="Riscos ocupacionais"
-        description={
-          <>
-            Cadastre e gerencie riscos por categoria e descrição.
-            {!isLoading && !error && meta ? (
-              <>
-                {" "}
-                <span className="font-medium text-foreground/70">
-                  · {totalCount} {totalCount === 1 ? "risco" : "riscos"}
-                </span>
-              </>
-            ) : null}
-          </>
-        }
-        headerActions={
-          <Button
-            className="rounded-md py-4.5"
-            size="lg"
-            onClick={openCreate}
-            {...plusIconHeader.rowHandlers}
-          >
-            <ButtonAnimatedIcon icon={PlusIcon} iconRef={plusIconHeader.iconRef} size={16} />
-            Novo risco
-          </Button>
-        }
+        onPageSizeChange={setPageSize}
         filters={
           <div className={FILTER_GRID_CLASS}>
             <OccupationalRiskCategoryFilterSelect

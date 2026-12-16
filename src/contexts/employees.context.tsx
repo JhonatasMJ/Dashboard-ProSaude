@@ -40,6 +40,9 @@ export interface EmployeesContextValue {
   setNameFilter: (value: string) => void;
   setCompanyIdFilter: (value: string) => void;
   setPage: (page: number) => void;
+  /** Linhas por página, calculadas pela tabela conforme a altura da tela. */
+  pageSize: number;
+  setPageSize: (pageSize: number) => void;
   refetch: () => Promise<void>;
   createEmployee: (data: EmployeeFormData) => Promise<void>;
   updateEmployee: (id: string, data: EmployeeFormData) => Promise<void>;
@@ -59,6 +62,7 @@ export function EmployeesProvider({ children }: { children: ReactNode }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSizeState] = useState(TABLE_PAGE_SIZE);
   const [nameFilter, setNameFilter] = useState("");
   const [debouncedName, setDebouncedName] = useState("");
   const [companyIdFilter, setCompanyIdFilter] = useState("");
@@ -78,6 +82,16 @@ export function EmployeesProvider({ children }: { children: ReactNode }) {
     setPage(1);
     setIsLoading(true);
   }, []);
+
+  const handlePageSizeChange = useCallback(
+    (nextPageSize: number) => {
+      if (nextPageSize === pageSize) return;
+      setPageSizeState(nextPageSize);
+      setPage(1);
+      setIsLoading(true);
+    },
+    [pageSize]
+  );
 
   const handlePageChange = useCallback((nextPage: number) => {
     setIsLoading(true);
@@ -120,7 +134,7 @@ export function EmployeesProvider({ children }: { children: ReactNode }) {
       try {
         const response = await employeeService.list({
           page,
-          pageSize: TABLE_PAGE_SIZE,
+          pageSize,
           ...(debouncedName ? { name: debouncedName } : {}),
           ...(companyIdFilter ? { companyId: companyIdFilter } : {}),
         });
@@ -144,7 +158,7 @@ export function EmployeesProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [page, debouncedName, companyIdFilter, startRequest, isStaleRequest]
+    [page, pageSize, debouncedName, companyIdFilter, startRequest, isStaleRequest]
   );
 
   useEffect(() => {
@@ -154,7 +168,7 @@ export function EmployeesProvider({ children }: { children: ReactNode }) {
     employeeService
       .list({
         page,
-        pageSize: TABLE_PAGE_SIZE,
+        pageSize,
         ...(debouncedName ? { name: debouncedName } : {}),
         ...(companyIdFilter ? { companyId: companyIdFilter } : {}),
       })
@@ -181,7 +195,7 @@ export function EmployeesProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [page, debouncedName, companyIdFilter, startRequest, isStaleRequest]);
+  }, [page, pageSize, debouncedName, companyIdFilter, startRequest, isStaleRequest]);
 
   const createEmployee = useCallback(
     async (formData: EmployeeFormData) => {
@@ -260,6 +274,8 @@ export function EmployeesProvider({ children }: { children: ReactNode }) {
       setNameFilter,
       setCompanyIdFilter: handleCompanyFilterChange,
       setPage: handlePageChange,
+      pageSize,
+      setPageSize: handlePageSizeChange,
       refetch: () => fetchEmployees(true),
       createEmployee,
       updateEmployee,
@@ -278,6 +294,8 @@ export function EmployeesProvider({ children }: { children: ReactNode }) {
       page,
       handleCompanyFilterChange,
       handlePageChange,
+      pageSize,
+      handlePageSizeChange,
       fetchEmployees,
       createEmployee,
       updateEmployee,
