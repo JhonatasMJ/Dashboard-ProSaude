@@ -746,14 +746,14 @@ function DashboardSummary() {
         isLoading={isLoading}
       />
 
-      <div className="grid gap-4 xl:grid-cols-5">
-        <div className="flex flex-col xl:col-span-3">
+      <div className="grid gap-4 lg:grid-cols-12">
+        <div className="flex flex-col lg:col-span-7">
           <DashboardRankingsSection
             summary={summary ?? undefined}
             isLoading={isLoading}
           />
         </div>
-        <div className="flex flex-col xl:col-span-2">
+        <div className="flex flex-col lg:col-span-5">
           <RecentEmployeeExamsSection
             items={summary?.recentEmployeeExams}
             isLoading={isLoading}
