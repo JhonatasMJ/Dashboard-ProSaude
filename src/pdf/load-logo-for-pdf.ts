@@ -1,25 +1,14 @@
-import logoSidebarUrl from "@/assets/logo.svg?url";
-import logoWhiteUrl from "@/assets/logoBranca.svg?url";
-import logoPdfUrl from "@/assets/logoPdf.svg?url";
+import logoUrl from "@/assets/logo.svg?url";
 
 const LOGO_RENDER_WIDTH = 520;
-
-export type PdfLogoVariant = "pdf" | "sidebar" | "white";
 
 export interface LoadedPdfLogo {
   dataUrl: string;
   aspectRatio: number;
 }
 
-export async function loadLogoForPdf(
-  variant: PdfLogoVariant = "pdf"
-): Promise<LoadedPdfLogo> {
-  const logoUrl =
-    variant === "white"
-      ? logoWhiteUrl
-      : variant === "sidebar"
-        ? logoSidebarUrl
-        : logoPdfUrl;
+/** Carrega a logo original (colorida) rasterizada em PNG para o jsPDF. */
+export async function loadLogoForPdf(): Promise<LoadedPdfLogo> {
   const response = await fetch(logoUrl);
   const blob = await response.blob();
   const objectUrl = URL.createObjectURL(blob);

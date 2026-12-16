@@ -12,20 +12,36 @@ export interface EmployeeExamsReportFilterLookups {
   exams: { id: string; name: string }[];
 }
 
+/** Colunas financeiras extras do relatório (a coluna "Valor" sempre aparece). */
+export type EmployeeExamsReportFinancialView =
+  | "cost-and-profit"
+  | "profit"
+  | "cost"
+  | "value-only";
+
+export function showsCostColumn(view: EmployeeExamsReportFinancialView): boolean {
+  return view === "cost-and-profit" || view === "cost";
+}
+
+export function showsProfitColumn(view: EmployeeExamsReportFinancialView): boolean {
+  return view === "cost-and-profit" || view === "profit";
+}
+
+export const EMPLOYEE_EXAMS_REPORT_FINANCIAL_VIEW_LABELS: Record<
+  EmployeeExamsReportFinancialView,
+  string
+> = {
+  "cost-and-profit": "Custo e lucro",
+  profit: "Somente lucro",
+  cost: "Somente custo",
+  "value-only": "Somente valor",
+};
+
 export interface GenerateEmployeeExamsReportPdfInput {
-  filterSummary: string[];
   onStage?: (stage: PdfReportStage) => void;
   /** Partes extras do nome do arquivo (filtros), ver `buildEmployeeExamsFilenameParts`. */
   filenameParts?: string[];
-  examValueMode: EmployeeExamsReportExamValueMode;
+  financialView: EmployeeExamsReportFinancialView;
   includeProfessionalColumn?: boolean;
   generatedAt?: Date;
-}
-
-export type EmployeeExamsReportExamValueMode = "price" | "cost";
-
-export function resolveEmployeeExamsReportExamValueMode(
-  params: EmployeeExamsReportListParams
-): EmployeeExamsReportExamValueMode {
-  return params.professionalName?.trim() ? "cost" : "price";
 }
