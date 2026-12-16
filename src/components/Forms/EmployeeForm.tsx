@@ -1,6 +1,6 @@
 import { yupResolver } from "@hookform/resolvers/yup";
 import { useMemo, type ReactNode } from "react";
-import { Controller, useForm, type Resolver } from "react-hook-form";
+import { Controller, useForm, useWatch, type Resolver } from "react-hook-form";
 import { InputLabel } from "@/components/InputLabel";
 import { MaskedInputLabel } from "@/components/MaskedInputLabel";
 import { SelectLabel } from "@/components/SelectLabel";
@@ -80,14 +80,14 @@ export function EmployeeForm({
     [companies]
   );
 
-  const { control, handleSubmit, watch } = useForm<EmployeeFormData>({
+  const { control, handleSubmit } = useForm<EmployeeFormData>({
     resolver: yupResolver(employeeSchema) as Resolver<EmployeeFormData>,
     defaultValues: defaultValues
       ? employeeToFormValues(defaultValues)
       : emptyValues,
   });
 
-  const birthDateValue = watch("birthDate");
+  const birthDateValue = useWatch({ control, name: "birthDate" });
   const ageLabel = formatAgeFromBirthDate(birthDateValue);
 
   return (
@@ -196,7 +196,7 @@ export function EmployeeForm({
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button
             type="button"
-            variant="outline"
+            variant="destructive"
             className="rounded-md"
             onClick={onCancel}
             disabled={isSubmitting}
