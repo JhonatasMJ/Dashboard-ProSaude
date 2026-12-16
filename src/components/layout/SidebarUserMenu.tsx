@@ -10,10 +10,18 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/DropdownMenu";
 import { useAuth } from "@/contexts/auth.context";
-import { getUserInitials } from "@/shared/helpers/user.helper";
+import {
+  formatUserRole,
+  getUserInitials,
+} from "@/shared/helpers/user.helper";
 import { cn } from "@/lib/utils";
 
-export function SidebarUserMenu() {
+interface SidebarUserMenuProps {
+  /** Sidebar recolhida no desktop: mostra só o avatar. */
+  collapsed?: boolean;
+}
+
+export function SidebarUserMenu({ collapsed = false }: SidebarUserMenuProps) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
@@ -31,17 +39,29 @@ export function SidebarUserMenu() {
       <DropdownMenu>
         <DropdownMenuTrigger
           className={cn(
-            "group/nav flex w-full cursor-pointer items-center gap-2 rounded-md px-1.5 py-1.5 text-left outline-none",
-            "transition-colors hover:bg-primary/5 focus-visible:ring-2 focus-visible:ring-primary/30"
+            "group/nav flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2 py-2 text-left outline-none",
+            "transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary/30",
+            collapsed && "lg:justify-center lg:px-0"
           )}
+          title={collapsed ? user.name : undefined}
         >
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/15 text-xs font-semibold text-primary">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary">
             {getUserInitials(user.name)}
           </span>
-          <span className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
-            {user.name}
+          <span className={cn("min-w-0 flex-1", collapsed && "lg:hidden")}>
+            <span className="block truncate text-sm font-medium text-foreground">
+              {user.name}
+            </span>
+            <span className="block truncate text-xs text-muted-foreground">
+              {formatUserRole(user.role)}
+            </span>
           </span>
-          <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
+          <ChevronsUpDown
+            className={cn(
+              "size-3.5 shrink-0 text-muted-foreground",
+              collapsed && "lg:hidden"
+            )}
+          />
         </DropdownMenuTrigger>
 
         <DropdownMenuContent
