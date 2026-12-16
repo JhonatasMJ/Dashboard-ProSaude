@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode } from "react";
+import type { ComponentType } from "react";
 import { PageLayout } from "@/components/PageLayout";
 import { useState } from "react";
 import { Clock, TrendingUp, Users, Wallet } from "lucide-react";
@@ -7,7 +7,6 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
-  Legend,
   Pie,
   PieChart,
   ResponsiveContainer,
@@ -43,32 +42,6 @@ const DASHBOARD_CHART = {
 
 const formatTotal = (value: number) =>
   value.toLocaleString("pt-BR", { maximumFractionDigits: 0 });
-
-function DashboardSection({
-  title,
-  description,
-  children,
-  className,
-}: {
-  title: string;
-  description?: string;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <section className={cn("space-y-4", className)}>
-      <div className="space-y-1">
-        <h2 className="text-lg font-semibold tracking-tight text-foreground">
-          {title}
-        </h2>
-        {description ? (
-          <p className="text-sm text-muted-foreground">{description}</p>
-        ) : null}
-      </div>
-      {children}
-    </section>
-  );
-}
 
 function SummaryStatCard({
   title,
@@ -167,10 +140,8 @@ function DashboardKpiRow({
   if (!totals || !payments || !financial) return null;
 
   const { pending } = payments;
-  const period =
-    financial.thisMonth.employeeExamCount > 0
-      ? financial.thisMonth
-      : financial.allTime;
+  const isThisMonth = financial.thisMonth.employeeExamCount > 0;
+  const period = isThisMonth ? financial.thisMonth : financial.allTime;
 
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -183,7 +154,7 @@ function DashboardKpiRow({
         variant="alert"
       />
       <SummaryStatCard
-        title="Lucro total"
+        title={isThisMonth ? "Lucro do mês" : "Lucro total"}
         description={`Exames ${formatCurrency(period.examCost)} · Contas ${formatCurrency(period.contaCost)}`}
         value={period.profit}
         icon={TrendingUp}
@@ -273,43 +244,15 @@ function DashboardSecondaryMetrics({
   );
 }
 
-function formatAxisCurrency(value: number) {
-  if (Math.abs(value) >= 1_000_000) {
-    return `R$ ${(value / 1_000_000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mi`;
-  }
-  if (Math.abs(value) >= 1_000) {
-    return `R$ ${(value / 1_000).toLocaleString("pt-BR", { maximumFractionDigits: 0 })} mil`;
-  }
-  return formatCurrency(value);
-}
+const FINANCIAL_ROWS = [
+  { key: "revenue", label: "Receita", color: DASHBOARD_CHART.allTime },
+  { key: "examCost", label: "Custo de exames", color: DASHBOARD_CHART.examCost },
+  { key: "contaCost", label: "Custo de contas", color: DASHBOARD_CHART.contaCost },
+  { key: "profit", label: "Lucro", color: DASHBOARD_CHART.profit },
+] as const;
 
-const COMPARISON_METRICS = [
-  { key: "revenue" as const, label: "Receita" },
-  { key: "examCost" as const, label: "Custo exames" },
-  { key: "contaCost" as const, label: "Custo contas" },
-  { key: "profit" as const, label: "Lucro" },
-];
-
-function buildPeriodComparison(financial: IDashboardFinancial) {
-  return COMPARISON_METRICS.map(({ key, label }) => ({
-    metric: label,
-    allTime:
-      key === "revenue"
-        ? financial.allTime.revenue
-        : key === "examCost"
-          ? financial.allTime.examCost
-          : key === "contaCost"
-            ? financial.allTime.contaCost
-            : financial.allTime.profit,
-    thisMonth:
-      key === "revenue"
-        ? financial.thisMonth.revenue
-        : key === "examCost"
-          ? financial.thisMonth.examCost
-          : key === "contaCost"
-            ? financial.thisMonth.contaCost
-            : financial.thisMonth.profit,
-  }));
+function formatPercent(value: number) {
+  return `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
 }
 
 function resolveCompositionPeriod(financial: IDashboardFinancial) {
@@ -326,38 +269,24 @@ function resolveCompositionPeriod(financial: IDashboardFinancial) {
   };
 }
 
+/** Para onde vai a receita: custo de exames + custo de contas + lucro. */
 function buildComposition(financial: IDashboardFinancial) {
   const { period } = resolveCompositionPeriod(financial);
-  const { revenue, examCost, contaCost, profit } = period;
 
   return [
-    { name: "Receita", value: Math.max(revenue, 0), color: DASHBOARD_CHART.revenue },
-    {
-      name: "Custo exames",
-      value: Math.max(examCost, 0),
-      color: DASHBOARD_CHART.examCost,
-    },
-    {
-      name: "Custo contas",
-      value: Math.max(contaCost, 0),
-      color: DASHBOARD_CHART.contaCost,
-    },
-    { name: "Lucro", value: Math.max(profit, 0), color: DASHBOARD_CHART.profit },
+    { name: "Custo de exames", value: Math.max(period.examCost, 0), color: DASHBOARD_CHART.examCost },
+    { name: "Custo de contas", value: Math.max(period.contaCost, 0), color: DASHBOARD_CHART.contaCost },
+    { name: "Lucro", value: Math.max(period.profit, 0), color: DASHBOARD_CHART.profit },
   ].filter((item) => item.value > 0);
 }
-
-const PERIOD_LABELS: Record<string, string> = {
-  allTime: "Todo o período",
-  thisMonth: "Este mês",
-};
 
 function FinancialSkeleton() {
   return (
     <div className="grid gap-4 lg:grid-cols-12">
-      <Card className="col-span-12 gap-0 rounded-md border border-border bg-white py-0 shadow-none lg:col-span-8">
+      <Card className="col-span-12 gap-0 rounded-md border border-border bg-white py-0 shadow-none lg:col-span-7">
         <div className="h-[320px] animate-pulse bg-muted/30" />
       </Card>
-      <Card className="col-span-12 gap-0 rounded-md border border-border bg-white py-0 shadow-none lg:col-span-4">
+      <Card className="col-span-12 gap-0 rounded-md border border-border bg-white py-0 shadow-none lg:col-span-5">
         <div className="h-[320px] animate-pulse bg-muted/30" />
       </Card>
     </div>
@@ -374,149 +303,159 @@ function SummaryFinancialSection({
   if (isLoading) return <FinancialSkeleton />;
   if (!financial) return null;
 
-  const comparisonData = buildPeriodComparison(financial);
   const compositionData = buildComposition(financial);
-  const compositionLabel = resolveCompositionPeriod(financial).label;
-  const activePeriod = resolveCompositionPeriod(financial).period;
+  const { label: compositionLabel, period: activePeriod } =
+    resolveCompositionPeriod(financial);
+  const periods = [
+    { key: "thisMonth", label: "Este mês", data: financial.thisMonth },
+    { key: "allTime", label: "Todo o período", data: financial.allTime },
+  ] as const;
 
   return (
     <div className="grid gap-4 lg:grid-cols-12">
-      <Card className="col-span-12 gap-0 overflow-hidden rounded-md border border-border bg-white py-0 shadow-none lg:col-span-8">
+      <Card className="col-span-12 gap-0 overflow-hidden rounded-md border border-border bg-white py-0 shadow-none lg:col-span-7">
         <div className="border-b border-border/60 px-5 py-4">
-          <h3 className="font-semibold text-foreground">
-            Comparativo financeiro
-          </h3>
+          <h3 className="font-semibold text-foreground">Resumo financeiro</h3>
           <p className="text-sm text-muted-foreground">
-            Receita, custos de exames e contas, e lucro — todo o período vs.
-            mês atual
+            Receita, custos e lucro do mês e de todo o período
           </p>
         </div>
-        <div className="h-[300px] w-full px-2 py-4 sm:px-4">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart
-              data={comparisonData}
-              margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
-              barGap={4}
-              barCategoryGap="20%"
-            >
-              <CartesianGrid
-                strokeDasharray="3 3"
-                vertical={false}
-                stroke="oklch(0.922 0 0)"
-              />
-              <XAxis
-                dataKey="metric"
-                tick={{ fontSize: 12, fill: "oklch(0.556 0 0)" }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <YAxis
-                tickFormatter={formatAxisCurrency}
-                tick={{ fontSize: 11, fill: "oklch(0.556 0 0)" }}
-                axisLine={false}
-                tickLine={false}
-                width={72}
-              />
-              <RechartsTooltip
-                cursor={{ fill: "oklch(0.97 0 0)" }}
-                content={({ active, payload, label }) => {
-                  if (!active || !payload?.length) return null;
-
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-border/60 text-xs text-muted-foreground">
+              <th className="px-5 py-2.5 text-left font-medium">Indicador</th>
+              {periods.map((item) => (
+                <th key={item.key} className="px-5 py-2.5 text-right font-medium">
+                  {item.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border/60">
+            {FINANCIAL_ROWS.map((row) => (
+              <tr key={row.key}>
+                <td className="px-5 py-3 text-foreground">
+                  <span className="flex items-center gap-2">
+                    <span
+                      aria-hidden
+                      className="size-2 rounded-full"
+                      style={{ backgroundColor: row.color }}
+                    />
+                    {row.label}
+                  </span>
+                </td>
+                {periods.map((item) => {
+                  const value = item.data[row.key];
+                  const isProfit = row.key === "profit";
                   return (
-                    <div className="rounded-md border border-border bg-white px-3 py-2 text-sm shadow-md">
-                      {label ? (
-                        <p className="mb-1.5 font-medium text-foreground">
-                          {label}
-                        </p>
-                      ) : null}
-                      <ul className="space-y-1">
-                        {payload.map((entry) => (
-                          <li
-                            key={String(entry.dataKey)}
-                            className="flex justify-between gap-4 tabular-nums"
-                          >
-                            <span className="text-muted-foreground">
-                              {PERIOD_LABELS[String(entry.dataKey)] ??
-                                entry.name}
-                            </span>
-                            <span className="font-medium text-foreground">
-                              {formatCurrency(Number(entry.value))}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
+                    <td
+                      key={item.key}
+                      className={cn(
+                        "px-5 py-3 text-right tabular-nums",
+                        isProfit
+                          ? cn("font-semibold", value < 0 ? "text-destructive" : "text-primary")
+                          : "text-foreground"
+                      )}
+                    >
+                      {formatCurrency(value)}
+                    </td>
                   );
-                }}
-              />
-              <Legend
-                wrapperStyle={{ fontSize: 12, paddingTop: 8 }}
-                formatter={(value) =>
-                  value === "allTime" ? "Todo o período" : "Este mês"
-                }
-              />
-              <Bar
-                dataKey="allTime"
-                name="allTime"
-                fill={DASHBOARD_CHART.allTime}
-                radius={[4, 4, 0, 0]}
-                maxBarSize={48}
-              />
-              <Bar
-                dataKey="thisMonth"
-                name="thisMonth"
-                fill={DASHBOARD_CHART.thisMonth}
-                radius={[4, 4, 0, 0]}
-                maxBarSize={48}
-              />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
+                })}
+              </tr>
+            ))}
+            <tr className="bg-muted/30">
+              <td className="px-5 py-3 text-muted-foreground">Margem</td>
+              {periods.map((item) => (
+                <td key={item.key} className="px-5 py-3 text-right font-medium tabular-nums text-foreground">
+                  {formatPercent(item.data.marginPercent)}
+                </td>
+              ))}
+            </tr>
+            <tr className="bg-muted/30">
+              <td className="px-5 py-3 text-muted-foreground">Vínculos</td>
+              {periods.map((item) => (
+                <td key={item.key} className="px-5 py-3 text-right font-medium tabular-nums text-foreground">
+                  {item.data.employeeExamCount.toLocaleString("pt-BR")}
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
       </Card>
 
-      <Card className="col-span-12 gap-0 overflow-hidden rounded-md border border-border bg-white py-0 shadow-none lg:col-span-4">
+      <Card className="col-span-12 flex flex-col gap-0 overflow-hidden rounded-md border border-border bg-white py-0 shadow-none lg:col-span-5">
         <div className="border-b border-border/60 px-5 py-4">
-          <h3 className="font-semibold text-foreground">{compositionLabel}</h3>
+          <h3 className="font-semibold text-foreground">Destino da receita</h3>
           <p className="text-sm text-muted-foreground">
-            Custo total {formatCurrency(activePeriod.cost)} · Margem{" "}
-            {activePeriod.marginPercent.toLocaleString("pt-BR", {
-              maximumFractionDigits: 1,
-            })}
-            %
+            {compositionLabel} · Receita {formatCurrency(activePeriod.revenue)}
           </p>
         </div>
-        <div className="flex h-[300px] flex-col items-center justify-center px-4 py-4">
-          {compositionData.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              Sem movimentação financeira registrada.
-            </p>
-          ) : (
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={compositionData}
-                  dataKey="value"
-                  nameKey="name"
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={56}
-                  outerRadius={88}
-                  paddingAngle={2}
-                >
-                  {compositionData.map((entry) => (
-                    <Cell key={entry.name} fill={entry.color} />
-                  ))}
-                </Pie>
-                <RechartsTooltip
-                  formatter={(value) =>
-                    formatCurrency(typeof value === "number" ? value : 0)
-                  }
-                />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
-              </PieChart>
-            </ResponsiveContainer>
-          )}
-        </div>
+        {compositionData.length === 0 ? (
+          <p className="flex flex-1 items-center justify-center px-5 py-16 text-center text-sm text-muted-foreground">
+            Sem movimentação financeira registrada.
+          </p>
+        ) : (
+          <div className="flex flex-1 flex-col items-center justify-center gap-4 px-5 py-5 sm:flex-row">
+            <div className="relative size-44 shrink-0">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={compositionData}
+                    dataKey="value"
+                    nameKey="name"
+                    innerRadius={56}
+                    outerRadius={84}
+                    paddingAngle={2}
+                    stroke="none"
+                  >
+                    {compositionData.map((entry) => (
+                      <Cell key={entry.name} fill={entry.color} />
+                    ))}
+                  </Pie>
+                  <RechartsTooltip
+                    formatter={(value) =>
+                      formatCurrency(typeof value === "number" ? value : 0)
+                    }
+                  />
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                <span className="text-xs text-muted-foreground">Margem</span>
+                <span className="text-lg font-semibold tabular-nums text-foreground">
+                  {formatPercent(activePeriod.marginPercent)}
+                </span>
+              </div>
+            </div>
+            <ul className="flex w-full flex-col gap-3">
+              {compositionData.map((entry) => {
+                const share =
+                  activePeriod.revenue > 0
+                    ? (entry.value / activePeriod.revenue) * 100
+                    : 0;
+                return (
+                  <li key={entry.name} className="flex items-center justify-between gap-3 text-sm">
+                    <span className="flex items-center gap-2 text-foreground">
+                      <span
+                        aria-hidden
+                        className="size-2.5 rounded-sm"
+                        style={{ backgroundColor: entry.color }}
+                      />
+                      {entry.name}
+                    </span>
+                    <span className="text-right tabular-nums">
+                      <span className="font-medium text-foreground">
+                        {formatCurrency(entry.value)}
+                      </span>
+                      <span className="ml-2 text-xs text-muted-foreground">
+                        {formatPercent(share)}
+                      </span>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
       </Card>
     </div>
   );
@@ -603,7 +542,7 @@ function DashboardRankingsSection({
   const isCurrency = tab === "revenue";
 
   return (
-    <Card className="gap-0 overflow-hidden rounded-md border border-border bg-white py-0 shadow-none">
+    <Card className="flex flex-1 flex-col gap-0 overflow-hidden rounded-md border border-border bg-white py-0 shadow-none">
       <div className="flex flex-col gap-4 border-b border-border/60 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h3 className="font-semibold text-foreground">Rankings</h3>
@@ -635,7 +574,7 @@ function DashboardRankingsSection({
           Nenhum dado disponível para este ranking.
         </p>
       ) : (
-        <div className="h-[320px] w-full px-2 py-4 sm:px-4">
+        <div className="min-h-[320px] w-full flex-1 px-2 py-4 sm:px-4">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart
               data={chartData}
@@ -706,7 +645,7 @@ function RecentEmployeeExamsSection({
   const visibleItems = items?.slice(0, DISPLAY_LIMIT) ?? [];
 
   return (
-    <Card className="gap-0 overflow-hidden rounded-md border border-border bg-white py-0 shadow-none">
+    <Card className="flex-1 gap-0 overflow-hidden rounded-md border border-border bg-white py-0 shadow-none">
       <div className="border-b border-border/60 px-5 py-4">
         <h3 className="font-semibold text-foreground">Atividade recente</h3>
         <p className="text-sm text-muted-foreground">
@@ -746,7 +685,7 @@ function RecentEmployeeExamsSection({
                 </p>
                 <p className="truncate text-sm text-muted-foreground">
                   {item.exam.name}
-                  <span className="mx-1.5 text-border">·</span>
+                  <span className="mx-1.5 text-muted-foreground/60">·</span>
                   {item.company.name}
                 </p>
                 <p className="text-xs text-muted-foreground">
@@ -788,11 +727,8 @@ function DashboardSummary() {
   }
 
   return (
-    <div className="flex flex-col gap-8">
-      <DashboardSection
-        title="Indicadores principais"
-        description="Pagamentos, operação e volume de vínculos"
-      >
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4">
         <DashboardKpiRow
           totals={summary?.totals}
           payments={summary?.payments}
@@ -803,26 +739,21 @@ function DashboardSummary() {
           totals={summary?.totals}
           isLoading={isLoading}
         />
-      </DashboardSection>
+      </div>
 
-      <DashboardSection
-        title="Análise financeira"
-        description="Comparativo por período e distribuição receita, custo e lucro"
-      >
-        <SummaryFinancialSection
-          financial={summary?.financial}
-          isLoading={isLoading}
-        />
-      </DashboardSection>
+      <SummaryFinancialSection
+        financial={summary?.financial}
+        isLoading={isLoading}
+      />
 
-      <div className="grid gap-6 xl:grid-cols-5">
-        <div className="xl:col-span-3">
+      <div className="grid gap-4 xl:grid-cols-5">
+        <div className="flex flex-col xl:col-span-3">
           <DashboardRankingsSection
             summary={summary ?? undefined}
             isLoading={isLoading}
           />
         </div>
-        <div className="xl:col-span-2">
+        <div className="flex flex-col xl:col-span-2">
           <RecentEmployeeExamsSection
             items={summary?.recentEmployeeExams}
             isLoading={isLoading}
@@ -836,8 +767,8 @@ function DashboardSummary() {
 export default function Dashboard() {
   return (
     <PageLayout
-      title="Dashboard"
-      description="Panorama da operação com indicadores, gráficos financeiros e rankings em um só lugar."
+      title="Início"
+      description="Resumo da operação, dos pagamentos e do financeiro."
     >
       <DashboardSummary />
     </PageLayout>
