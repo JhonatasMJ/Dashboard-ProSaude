@@ -2,11 +2,7 @@ import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { loadLogoForPdf } from "@/pdf/load-logo-for-pdf";
 import { createStageReporter } from "@/pdf/report-progress";
-import {
-  PDF_AMOUNT_COLORS,
-  PDF_STATUS_COLORS,
-  type PdfRgbColor,
-} from "@/pdf/brand-theme";
+import { PDF_AMOUNT_COLORS, type PdfRgbColor } from "@/pdf/brand-theme";
 import {
   buildPdfFilename,
   formatGeneratedDateForFilename,
@@ -23,6 +19,7 @@ import {
 import {
   showsCostColumn,
   showsProfitColumn,
+  showsValueColumn,
   type EmployeeExamsReportFinancialView,
   type GenerateEmployeeExamsReportPdfInput,
 } from "@/pdf/employee-exams-report.types";
@@ -60,32 +57,6 @@ function getProfit(link: IEmployeeExam): number {
   return link.exam.price - link.exam.cost;
 }
 
-function formatPaymentStatusCell(link: IEmployeeExam): string {
-  if (link.paymentStatus === "PAID") return "Pago";
-
-  const totalInstallments = link.installments.length;
-  if (totalInstallments > 0) {
-    const paidInstallments = link.installments.filter(
-      (installment) => installment.status === "PAID"
-    ).length;
-    return `Parcelado ${paidInstallments}/${totalInstallments}`;
-  }
-
-  return "Pendente";
-}
-
-function getPaymentStatusColor(link: IEmployeeExam): PdfRgbColor {
-  if (link.paymentStatus === "PAID") return [...PDF_STATUS_COLORS.paid];
-  if (link.installments.length > 0) return [...PDF_STATUS_COLORS.partial];
-  return [...PDF_STATUS_COLORS.pending];
-}
-
-function formatPaymentDateCell(link: IEmployeeExam): string {
-  return link.paymentStatus === "PAID" && link.paidAt
-    ? formatDateBr(link.paidAt)
-    : "—";
-}
-
 function amountColumn(
   header: string,
   amountKind: AmountKind,
@@ -107,8 +78,6 @@ function buildColumns(
 ): ReportColumn[] {
   const columns: ReportColumn[] = [
     { header: "Data", weight: 0.075, align: "left", cell: (link) => formatDateBr(link.examDate) },
-    { header: "Status", weight: 0.095, align: "center", cell: formatPaymentStatusCell },
-    { header: "Pagamento", weight: 0.08, align: "center", cell: formatPaymentDateCell },
     { header: "Exame", weight: 0.16, align: "left", cell: (link) => link.exam.name },
     { header: "Funcionário", weight: 0.16, align: "left", cell: (link) => link.employee.name },
   ];
@@ -122,10 +91,16 @@ function buildColumns(
     });
   }
 
-  columns.push(
-    { header: "Empresa", weight: 0.15, align: "left", cell: (link) => link.employee.company.name },
-    amountColumn("Valor", "value", (link) => link.exam.price)
-  );
+  columns.push({
+    header: "Empresa",
+    weight: 0.15,
+    align: "left",
+    cell: (link) => link.employee.company.name,
+  });
+
+  if (showsValueColumn(financialView)) {
+    columns.push(amountColumn("Valor", "value", (link) => link.exam.price));
+  }
 
   if (showsCostColumn(financialView)) {
     columns.push(amountColumn("Custo", "cost", (link) => link.exam.cost));
@@ -148,15 +123,18 @@ function buildSummaryItems(
   links: IEmployeeExam[],
   financialView: EmployeeExamsReportFinancialView
 ): SummaryItem[] {
-  const totalValue = sumBy(links, (link) => link.exam.price);
   const items: SummaryItem[] = [
     { label: "Registros", value: String(links.length) },
-    {
+  ];
+
+  if (showsValueColumn(financialView)) {
+    const totalValue = sumBy(links, (link) => link.exam.price);
+    items.push({
       label: "Valor total",
       value: formatCurrency(totalValue),
       color: getAmountColor("value", totalValue),
-    },
-  ];
+    });
+  }
 
   if (showsCostColumn(financialView)) {
     const totalCost = sumBy(links, (link) => link.exam.cost);
@@ -266,14 +244,6 @@ export async function generateEmployeeExamsReportPdf(
           hook.section === "foot" && hook.column.index === 0
             ? "left"
             : column.align;
-      }
-
-      if (hook.section === "body" && column.header === "Status") {
-        hook.cell.styles.textColor = getPaymentStatusColor(
-          sortedLinks[hook.row.index]
-        );
-        hook.cell.styles.fontStyle = "bold";
-        return;
       }
 
       if (hook.section === "head" || !column.amount || !column.amountKind) {

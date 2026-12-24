@@ -4,6 +4,7 @@ import {
   Receipt,
   Send,
   TrendingUp,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -31,6 +32,7 @@ const OPTIONS: {
   { value: "cost-and-profit", icon: ChartColumn, columns: "Valor, custo e lucro" },
   { value: "profit", icon: TrendingUp, columns: "Valor e lucro" },
   { value: "cost", icon: Receipt, columns: "Valor e custo" },
+  { value: "cost-only", icon: Wallet, columns: "Custo" },
 ];
 
 interface EmployeeExamsPdfOptionsModalProps {
