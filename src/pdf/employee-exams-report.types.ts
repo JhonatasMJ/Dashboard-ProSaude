@@ -12,15 +12,20 @@ export interface EmployeeExamsReportFilterLookups {
   exams: { id: string; name: string }[];
 }
 
-/** Colunas financeiras extras do relatório (a coluna "Valor" sempre aparece). */
+/** Colunas financeiras do relatório. */
 export type EmployeeExamsReportFinancialView =
   | "cost-and-profit"
   | "profit"
   | "cost"
-  | "value-only";
+  | "value-only"
+  | "cost-only";
+
+export function showsValueColumn(view: EmployeeExamsReportFinancialView): boolean {
+  return view !== "cost-only";
+}
 
 export function showsCostColumn(view: EmployeeExamsReportFinancialView): boolean {
-  return view === "cost-and-profit" || view === "cost";
+  return view === "cost-and-profit" || view === "cost" || view === "cost-only";
 }
 
 export function showsProfitColumn(view: EmployeeExamsReportFinancialView): boolean {
@@ -33,8 +38,9 @@ export const EMPLOYEE_EXAMS_REPORT_FINANCIAL_VIEW_LABELS: Record<
 > = {
   "cost-and-profit": "Custo e lucro",
   profit: "Somente lucro",
-  cost: "Somente custo",
+  cost: "Valor e custo",
   "value-only": "Somente valor",
+  "cost-only": "Somente custo",
 };
 
 export interface GenerateEmployeeExamsReportPdfInput {
